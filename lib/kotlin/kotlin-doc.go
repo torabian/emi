@@ -17,11 +17,14 @@ func (x *GodocComment) Add(line string) *GodocComment {
 // String renders the comment as proper Go-style lines, like:
 func (x *GodocComment) String() string {
 	var data string
-	for _, line := range x.lines {
-		if strings.TrimSpace(line) == "" {
-			continue
+	for _, text := range x.lines {
+		// a description of several lines: every one of them is a comment
+		for _, line := range strings.Split(text, "\n") {
+			if strings.TrimSpace(line) == "" {
+				continue
+			}
+			data += x.indent + "// " + strings.TrimRight(line, "\r") + "\n"
 		}
-		data += x.indent + "// " + line + "\n"
 	}
 	return data
 }
