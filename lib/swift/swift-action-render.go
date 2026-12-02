@@ -29,7 +29,7 @@ func SwiftActionRender(
 		return nil, nil
 	}
 
-	if action.GetMethod() == "reactive" {
+	if action.GetMethod() == "reactive" && !ctx.HasTag(NoClient) {
 		return SwiftActionRenderReactive(action, ctx, complexes)
 	}
 
@@ -176,7 +176,22 @@ final class {{ .realms.ActionName }}Client {
 {{ end }}
 `
 
-	t := template.Must(template.New("action").Funcs(core.CommonMap).Parse(tmpl))
+	// no-client: only the types of the request and the response.
+	const typesTmpl = `{{ if or .realms.RequestClass .realms.ResponseClass }}import Foundation
+{{ if .realms.RequestClass }}
+{{ b2s .realms.RequestClass.ActualScript }}
+{{ end }}
+{{ if .realms.ResponseClass }}
+{{ b2s .realms.ResponseClass.ActualScript }}
+{{ end }}
+{{ end }}`
+
+	chosen := tmpl
+	if ctx.HasTag(NoClient) {
+		chosen = typesTmpl
+	}
+
+	t := template.Must(template.New("action").Funcs(core.CommonMap).Parse(chosen))
 
 	var buf bytes.Buffer
 	if err := t.Execute(&buf, core.H{

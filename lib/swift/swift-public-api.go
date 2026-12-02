@@ -140,6 +140,10 @@ func SwiftFullModule(module *core.Emi, ctx core.MicroGenContext) ([]core.Virtual
 	complexes := DiscoverComplexes(module)
 	files := []core.VirtualFile{}
 
+	if ctx.HasTag(CliOnly) {
+		return swiftCliFiles(module, ctx)
+	}
+
 	config := GoModuleGenerationFlags{}
 	if ctx.Flags["dtos"] != "" {
 		str := ctx.Flags["dtos"]
@@ -243,6 +247,11 @@ func SwiftFullModule(module *core.Emi, ctx core.MicroGenContext) ([]core.Virtual
 			return nil, err
 		}
 
+		// With no-client an action without request and response types has nothing to say.
+		if len(strings.TrimSpace(string(output.ActualScript))) == 0 {
+			continue
+		}
+
 		files = append(files, core.VirtualFile{
 			Name:         output.SuggestedFileName,
 			Extension:    output.SuggestedExtension,
@@ -274,6 +283,14 @@ func SwiftFullModule(module *core.Emi, ctx core.MicroGenContext) ([]core.Virtual
 			Extension:    aliasesOutput.SuggestedExtension,
 			ActualScript: AsFullDocument(aliasesOutput, "unknownpackage"),
 		})
+	}
+
+	if ctx.HasTag(Cli) {
+		cli, err := swiftCliFiles(module, ctx)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, cli...)
 	}
 
 	if !ctx.HasTag(NoSdk) {

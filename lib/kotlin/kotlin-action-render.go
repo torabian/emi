@@ -104,7 +104,9 @@ object {{ .realms.ActionName }}Client {
 		{{ end }}
 		query: Map<String, String> = emptyMap(),
 		headers: Map<String, String> = emptyMap()
-		{{ if .requestType }}, body: {{ .requestType }}? = null{{ end }}
+		{{ if .requestType }}, body: {{ .requestType }}? = null{{ end }},
+		// for this call only: another device or account, without touching the context every other caller shares
+		clientContext: ClientContext? = null
 	): {{ .realms.ActionName }}Response =
         withContext(Dispatchers.IO) {
             val meta = {{ .realms.ActionName }}Meta()
@@ -112,17 +114,19 @@ object {{ .realms.ActionName }}Client {
             // Falls back to the app-wide ClientContext.Default when this client's own
             // .context hasn't been set - see ClientContext's doc comment (common.kt)
             // and the "Client context & authentication" Kotlin doc page.
-            val effectiveContext = context ?: ClientContext.Default
+            val effectiveContext = clientContext ?: context ?: ClientContext.Default
             var url = buildUrl(effectiveContext.baseUrl, meta.url, query)
 
 			{{ if .realms.PathParameter }}
             	url = {{ .realms.ActionName }}PathParameterApply(path, url)
 			{{ end }}
 
+            // OkHttp refuses a POST / PUT / PATCH with no body at all: an action which sends nothing sends an empty one.
+            val emptyBody: RequestBody? = if (meta.method.uppercase() in listOf("POST", "PUT", "PATCH")) "".toRequestBody(jsonType) else null
             {{ if .requestType }}
-            val body0 = body?.let { Json.encodeToString(it).toRequestBody(jsonType) }
+            val body0: RequestBody? = body?.let { Json.encodeToString(it).toRequestBody(jsonType) } ?: emptyBody
             {{ else }}
-            val body0: RequestBody? = null
+            val body0: RequestBody? = emptyBody
             {{ end }}
 
             // Merges defaultHeaders under the explicit headers argument, then runs
@@ -140,11 +144,16 @@ object {{ .realms.ActionName }}Client {
                 .addHeader("Accept", "application/json")
             resolved.headers.forEach { (k, v) -> requestBuilder.addHeader(k, v) }
 
-            client.newCall(requestBuilder.build()).execute().use { resp ->
+            (effectiveContext.httpClient ?: client).newCall(requestBuilder.build()).execute().use { resp ->
                 val rawBody = resp.body?.string()
                 {{ if .responseType }}
                 val parsedPayload: {{ .responseType }}? = rawBody?.let {
-                    if (it.isEmpty()) null else emikot.EmiResponseJson.decodeFromString<{{ .responseType }}>(it)
+                    when {
+                        it.isEmpty() -> null
+                        resp.isSuccessful -> emikot.EmiResponseJson.decodeFromString<{{ .responseType }}>(it)
+                        // an error may not have the shape of the answer: statusCode and rawBody still say what happened
+                        else -> runCatching { emikot.EmiResponseJson.decodeFromString<{{ .responseType }}>(it) }.getOrNull()
+                    }
                 }
                 {{ end }}
 

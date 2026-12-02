@@ -34,28 +34,30 @@ sealed class Maybe<out T> {
     data class Value<T>(val v: T) : Maybe<T>()
 }
 
-object MaybeFieldSerializer : KSerializer<MaybeField<Any?>> {
+/**
+ * `valueSerializer` is the serializer of T, which the kotlinx.serialization plugin passes for the MaybeField<T> at hand: a MaybeField<Boolean> is written as a json
+ * boolean and read back as a Boolean, a MaybeField<SomeDto> as that object.
+ */
+class MaybeFieldSerializer<T>(private val valueSerializer: KSerializer<T>) : KSerializer<MaybeField<T>> {
     override val descriptor: SerialDescriptor =
-        buildClassSerialDescriptor("MaybeField")
+        buildClassSerialDescriptor("MaybeField", valueSerializer.descriptor)
 
-    override fun serialize(encoder: Encoder, value: MaybeField<Any?>) {
+    @Suppress("UNCHECKED_CAST")
+    override fun serialize(encoder: Encoder, value: MaybeField<T>) {
         val jsonEncoder = encoder as? JsonEncoder ?: error("JsonEncoder required")
 
         when (val v = value.value) {
             Maybe.Absent -> return   // <--- key will be omitted
             Maybe.Null -> jsonEncoder.encodeJsonElement(JsonNull)
-            is Maybe.Value<*> -> {
-                val el = v.v as? JsonElement ?: JsonPrimitive(v.v.toString())
-                jsonEncoder.encodeJsonElement(el)
-            }
+            is Maybe.Value<*> -> jsonEncoder.encodeSerializableValue(valueSerializer, v.v as T)
         }
     }
 
-    override fun deserialize(decoder: Decoder): MaybeField<Any?> {
+    override fun deserialize(decoder: Decoder): MaybeField<T> {
         val jsonDecoder = decoder as? JsonDecoder ?: error("JsonDecoder required")
         val element = jsonDecoder.decodeJsonElement()
-        val maybe = if (element is JsonNull) Maybe.Null else Maybe.Value(element)
-        return MaybeField(maybe)
+        if (element is JsonNull) return MaybeField(Maybe.Null)
+        return MaybeField(Maybe.Value(jsonDecoder.json.decodeFromJsonElement(valueSerializer, element)))
     }
 }
 
@@ -87,6 +89,11 @@ data class ClientContext(
     val baseUrl: String = "",
     val defaultHeaders: Map<String, String> = emptyMap(),
     val onRequest: ((ClientRequestSpec) -> ClientRequestSpec)? = null,
+    /**
+     * The OkHttpClient requests and websockets are made with; null is the action's own default one. For what is a property of the client rather than of one request:
+     * timeouts, TLS, interceptors, or the network to go over (on Android, `socketFactory(network.socketFactory)` reaches a Wi-Fi which has no internet).
+     */
+    val httpClient: okhttp3.OkHttpClient? = null,
 ) {
     companion object {
         /**

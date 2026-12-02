@@ -310,7 +310,12 @@ func KotlinModuleFull(module *core.Emi, ctx core.MicroGenContext) ([]core.Virtua
 	// kotlin` invocation into the same compilation unit already provides them (see
 	// CompilerTags in kotlin-compiler-tags.go).
 	if !ctx.HasTag(NoSdk) {
-		files = append(files, core.GenMoveIncludeDir(&KotlinInclude.KotlinInclude)...)
+		for _, file := range core.GenMoveIncludeDir(&KotlinInclude.KotlinInclude) {
+			// index.go is what embeds the runtime into the compiler, not a part of it
+			if file.Extension != ".go" && !strings.HasSuffix(file.Name, ".go") {
+				files = append(files, file)
+			}
+		}
 	}
 
 	return files, nil

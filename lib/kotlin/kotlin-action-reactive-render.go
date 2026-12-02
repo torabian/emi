@@ -96,10 +96,11 @@ object {{ .realms.ActionName }} {
 		path: {{ .realms.ActionName }}PathParameter,
 		{{ end }}
 		query: Map<String, String> = emptyMap(),
-		headers: Map<String, String> = emptyMap()
+		headers: Map<String, String> = emptyMap(),
+		clientContext: ClientContext? = null
 	): {{ .realms.ActionName }}Socket {
 		val meta = {{ .realms.ActionName }}Meta()
-		val effectiveContext = context ?: ClientContext.Default
+		val effectiveContext = clientContext ?: context ?: ClientContext.Default
 
 		val baseUrl = webSocketBaseUrl(effectiveContext).toHttpUrl()
 		val urlBuilder = baseUrl.newBuilder().encodedPath(meta.url)
@@ -113,7 +114,7 @@ object {{ .realms.ActionName }} {
 		val resolved = effectiveContext.resolve(url, headers)
 
 		return {{ .realms.ActionName }}Socket(
-			client = client,
+			client = effectiveContext.httpClient ?: client,
 			url = resolved.url,
 			headers = resolved.headers,
 			sendSerializer = {{ .requestType }}.serializer(),

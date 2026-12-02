@@ -109,8 +109,10 @@ func HandleEnvVars(spec interface{}) {
 		filename += "." + env
 	}
 
+	// Having no .env is normal (the variables may come from the environment, or
+	// nothing is configured yet), only a file which can not be read is reported.
 	err := godotenv.Load(filename)
-	if err != nil {
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		log.Printf("environment variable file expected: %s was not loaded. Error: %v", filename, err)
 	}
 
