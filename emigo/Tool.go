@@ -118,12 +118,25 @@ func ToolErrorContent(message, recoveryHint string) string {
 	return string(b)
 }
 
+// ToolErrorMapper lets an application say which of its own error types are a
+// refusal the model has to read (a validation failure, a missing record: the
+// kind of error an http client is shown too) and not an internal failure. It
+// returns the model-facing error and true for such an error; the default is nil,
+// so every error but a *ToolError stays hidden behind a generic message.
+var ToolErrorMapper func(err error) (*ToolError, bool)
+
 // ToolErrorFrom converts a handler error into failed tool content. A *ToolError
-// (found via errors.As) is passed through, with defaultHint filled in when it has
-// none; anything else becomes a generic message plus defaultHint.
+// (found via errors.As, or made by ToolErrorMapper) is passed through, with
+// defaultHint filled in when it has none; anything else becomes a generic message
+// plus defaultHint.
 func ToolErrorFrom(err error, defaultHint string) string {
 	var te *ToolError
-	if errors.As(err, &te) {
+	if ToolErrorMapper != nil {
+		if mapped, ok := ToolErrorMapper(err); ok {
+			te = mapped
+		}
+	}
+	if te != nil || errors.As(err, &te) {
 		hint := te.RecoveryHint
 		if hint == "" {
 			hint = defaultHint

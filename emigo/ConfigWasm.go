@@ -4,6 +4,7 @@ package emigo
 
 import (
 	"errors"
+	"os"
 	"strconv"
 
 	"github.com/kelseyhightower/envconfig"
@@ -100,3 +101,11 @@ func ConfigSetFloat64(c *cli.Command, currentValue float64, setValue func(value 
 		return nil
 	})
 }
+
+// A browser sandbox has no env files; these are the no-op counterparts of envfile.go.
+func EnvFileName() string       { return ".env" }
+func ActiveEnvFile() string     { return ".env" }
+func UseEnvFile(path string)    {}
+func ForgetEnvFiles()           {}
+func ExternalEnviron() []string { return os.Environ() }
+func SnapshotEnvFiles() func()  { return func() {} }

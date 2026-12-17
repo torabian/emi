@@ -140,8 +140,23 @@ func SwiftFullModule(module *core.Emi, ctx core.MicroGenContext) ([]core.Virtual
 	complexes := DiscoverComplexes(module)
 	files := []core.VirtualFile{}
 
-	if ctx.HasTag(CliOnly) {
-		return swiftCliFiles(module, ctx)
+	// The "-only" tags leave out everything else, and may be given together.
+	if ctx.HasTag(CliOnly) || ctx.HasTag(McpOnly) {
+		if ctx.HasTag(CliOnly) {
+			cli, err := swiftCliFiles(module, ctx)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, cli...)
+		}
+		if ctx.HasTag(McpOnly) {
+			mcp, err := swiftMcpFiles(module)
+			if err != nil {
+				return nil, err
+			}
+			files = append(files, mcp...)
+		}
+		return files, nil
 	}
 
 	config := GoModuleGenerationFlags{}
@@ -291,6 +306,14 @@ func SwiftFullModule(module *core.Emi, ctx core.MicroGenContext) ([]core.Virtual
 			return nil, err
 		}
 		files = append(files, cli...)
+	}
+
+	if ctx.HasTag(Mcp) {
+		mcp, err := swiftMcpFiles(module)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, mcp...)
 	}
 
 	if !ctx.HasTag(NoSdk) {

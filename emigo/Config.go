@@ -65,7 +65,23 @@ func structToEnvMap(config interface{}) (map[string]string, error) {
 // config (e.g. `fakepayment config base-url set`) silently dropped every other key from
 // .env - the database DSN, the CLI token, the port, ... Keys are written sorted, so saving
 // twice produces byte-identical files.
+// A filename of ".env" means the config file of the application: the save goes to the file which was
+// read (ActiveEnvFile: .env.<ENV>, CONFIG_PATH, ...). A failure is also logged, many callers ignore it.
 func SaveEnvFile(config interface{}, filename string) error {
+	envFiles.Lock()
+	defer envFiles.Unlock()
+
+	if filename == ".env" {
+		filename = activeEnvFileLocked()
+	}
+	if err := saveEnvFileLocked(config, filename); err != nil {
+		log.Printf("settings were NOT saved to %s: %v", filename, err)
+		return err
+	}
+	return nil
+}
+
+func saveEnvFileLocked(config interface{}, filename string) error {
 
 	envMap, err := structToEnvMap(config)
 
@@ -96,25 +112,30 @@ func SaveEnvFile(config interface{}, filename string) error {
 
 	var out strings.Builder
 	for _, key := range keys {
-		out.WriteString(fmt.Sprintf("%s=%s\n", key, merged[key]))
+		line, err := formatEnvLine(key, merged[key])
+		if err != nil {
+			return err
+		}
+		out.WriteString(line + "\n")
 	}
 
-	return os.WriteFile(filename, []byte(out.String()), 0o644)
+	if err := os.WriteFile(filename, []byte(out.String()), 0o644); err != nil {
+		return err
+	}
+	savedEnvLocked(filename, envMap)
+	return nil
 }
 
+// HandleEnvVars fills spec from the environment, after reading EnvFileName (once per process).
+// Having no such file is normal: the variables may come from the environment, or nothing is
+// configured yet.
 func HandleEnvVars(spec interface{}) {
-	env := os.Getenv("ENV")
-	filename := ".env"
-	if env != "" {
-		filename += "." + env
+	envFiles.Lock()
+	name := EnvFileName()
+	if loadEnvFileLocked(name) && envFiles.active == "" {
+		envFiles.active = name
 	}
-
-	// Having no .env is normal (the variables may come from the environment, or
-	// nothing is configured yet), only a file which can not be read is reported.
-	err := godotenv.Load(filename)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("environment variable file expected: %s was not loaded. Error: %v", filename, err)
-	}
+	envFiles.Unlock()
 
 	envconfig.MustProcess("", spec)
 }
