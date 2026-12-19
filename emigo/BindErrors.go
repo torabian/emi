@@ -2,6 +2,7 @@ package emigo
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -206,6 +207,12 @@ func (e *BindDecodingError) ToPublicJSON(lang string) ([]byte, int32) {
 		return bindErrorPublicJSON("XmlDecodingError", lang)
 	case "form":
 		return bindErrorPublicJSON("FormDataMalformed", lang)
+	case "emi-binary":
+		if errors.Is(e.Err, ErrEmiBinaryUnsupported) {
+			b, _ := bindErrorPublicJSON("EmiBinaryUnsupported", lang)
+			return b, 415
+		}
+		return bindErrorPublicJSON("EmiBinaryDecodingError", lang)
 	default:
 		return bindErrorPublicJSON("JsonDecodingError", lang)
 	}

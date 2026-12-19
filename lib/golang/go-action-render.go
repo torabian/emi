@@ -298,6 +298,19 @@ func {{ .realms.ActionName }}ClientExecuteTyped(httpReq *http.Request) (*{{ .rea
 		return &result, err
 	}
 
+	{{ if .realms.IdealResponseType }}
+	// an answer in the emi binary encoding (asked for with Accept: application/x-emi-binary) is read
+	// into the typed response
+	if emigo.IsEmiBinaryMedia(resp.Header.Get("Content-Type")) {
+		var ideal {{ .realms.IdealResponseType }}
+		if err := emigo.BindEmiBinaryBytes(respBody, &ideal); err != nil {
+			return &result, err
+		}
+		result.Payload = ideal
+		return &result, nil
+	}
+	{{ end }}
+
 	if err := json.Unmarshal(respBody, &result.Payload); err != nil {
 		return &result, err
 	}
@@ -309,7 +322,15 @@ func {{ .realms.ActionName }}ClientBuildRequest(req {{ .realms.ActionName }}Requ
 	meta := {{ .realms.ActionName }}Meta()
 
 	{{ if .realms.RequestClass }}
-		bodyBytes, err := json.Marshal(req.Body)
+		// Content-Type: application/x-emi-binary in req.Headers sends the body in the emi binary encoding,
+		// when its type has one (a dto made only of numbers and booleans); json otherwise.
+		var bodyBytes []byte
+		var err error
+		if m, ok := any(req.Body).(emigo.EmiBinaryMarshaler); ok && emigo.IsEmiBinaryMedia(req.Headers.Get("Content-Type")) {
+			bodyBytes, err = m.MarshalEmiBinary()
+		} else {
+			bodyBytes, err = json.Marshal(req.Body)
+		}
 		if err != nil {
 			return nil, err
 		}

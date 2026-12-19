@@ -33,6 +33,7 @@ type {{ $item.FullClassName }} = {{ $item.AliasOf }}
 		{{ .PrivateField }}
 	{{ end }}
 }
+{{ $item.BinaryCodec }}
 {{ end }}
 
 {{ range $item.SubClasses }}
@@ -88,6 +89,19 @@ func (x *{{ .rootClass }}) Json() string {
 	f := GetCommonFlags(ctx)
 
 	includeEmiGo := DetectIfEmiGoIsUsed2(fields)
+
+	// the binary methods (go-binary.go) of any struct of the tree: encoding/binary, emigo for the error and the
+	// Nullable, math for a float
+	usesBinary, usesMath, usesEncoding := goBinaryUsage(v.RenderedClasses)
+	if usesBinary {
+		includeEmiGo = true
+		if usesEncoding {
+			k.MainClass.CodeChunkDependensies = append(k.MainClass.CodeChunkDependensies, core.CodeChunkDependency{Location: "encoding/binary"})
+		}
+		if usesMath {
+			k.MainClass.CodeChunkDependensies = append(k.MainClass.CodeChunkDependensies, core.CodeChunkDependency{Location: "math"})
+		}
+	}
 
 	if includeEmiGo {
 		k.MainClass.CodeChunkDependensies = append(k.MainClass.CodeChunkDependensies, core.CodeChunkDependency{
@@ -227,4 +241,19 @@ func Get{{ $item.FullClassName }}CliFlags(prefix string) []emigo.CliFlag {
 	j.SuggestedExtension = ".go"
 
 	return j, nil
+}
+
+func goBinaryUsage(classes []goRenderedStruct) (usesBinary, usesMath, usesEncoding bool) {
+	for _, c := range classes {
+		if c.BinaryCodec != "" {
+			usesBinary = true
+			usesMath = usesMath || c.BinaryUsesMath
+			usesEncoding = usesEncoding || c.BinaryUsesEncoding
+		}
+		b, m, e := goBinaryUsage(c.SubClasses)
+		usesBinary = usesBinary || b
+		usesMath = usesMath || m
+		usesEncoding = usesEncoding || e
+	}
+	return
 }

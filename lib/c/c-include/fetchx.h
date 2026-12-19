@@ -173,6 +173,8 @@ typedef struct FetchxResponse {
     char* body;          /* owned, may be NULL (empty body, or on transport failure) */
     bool ok;              /* false on a transport-level failure (see error_message) */
     char* error_message; /* owned, set only when !ok */
+    size_t body_len;      /* bytes in body (a binary body can hold nul bytes; body is nul terminated anyway) */
+    bool is_binary;       /* the answer is in the emi binary encoding (Content-Type: application/x-emi-binary) */
 } FetchxResponse;
 
 static inline void FetchxResponse_free(FetchxResponse* res) {
@@ -206,14 +208,18 @@ static inline size_t fetchx_write_cb_(void* contents, size_t size, size_t nmemb,
 
 /* Performs a single HTTP call. `headers` (if non-NULL) is merged with
  * `ctx`'s default headers - both remain owned by the caller, this function
- * never frees them. `json_body` (if non-NULL) is sent as the request body
- * with `Content-Type: application/json` added automatically. Always
- * returns a response - check `.ok` before trusting `.status_code`/`.body`,
- * and always release it with FetchxResponse_free() when done. */
-static inline FetchxResponse fetchx_request(
+ * never frees them. `body` (if non-NULL) is sent as the request body, `body_len`
+ * bytes of it, with `Content-Type: <content_type>`; `accept` (if non-NULL)
+ * becomes the Accept header. Always returns a response - check `.ok` before
+ * trusting `.status_code`/`.body`, and always release it with
+ * FetchxResponse_free() when done. */
+static inline FetchxResponse fetchx_request_body(
     const char* method,
     const char* url,
-    const char* json_body,
+    const void* body,
+    size_t body_len,
+    const char* content_type,
+    const char* accept,
     struct curl_slist* headers,
     const FetchxContext* ctx
 ) {
@@ -240,9 +246,16 @@ static inline FetchxResponse fetchx_request(
     for (struct curl_slist* h = headers; h; h = h->next) {
         all_headers = curl_slist_append(all_headers, h->data);
     }
-    if (json_body) {
-        all_headers = curl_slist_append(all_headers, "Content-Type: application/json");
-        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, json_body);
+    char line[160];
+    if (body) {
+        snprintf(line, sizeof(line), "Content-Type: %s", content_type ? content_type : "application/json");
+        all_headers = curl_slist_append(all_headers, line);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDSIZE, (long) body_len);
+        curl_easy_setopt(curl, CURLOPT_POSTFIELDS, body);
+    }
+    if (accept) {
+        snprintf(line, sizeof(line), "Accept: %s", accept);
+        all_headers = curl_slist_append(all_headers, line);
     }
     curl_easy_setopt(curl, CURLOPT_HTTPHEADER, all_headers);
 
@@ -254,14 +267,29 @@ static inline FetchxResponse fetchx_request(
     } else {
         long status = 0;
         curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+        char* type = NULL;
+        curl_easy_getinfo(curl, CURLINFO_CONTENT_TYPE, &type);
         response.status_code = status;
         response.body = buf.data; /* ownership transferred to the response */
+        response.body_len = buf.size;
+        response.is_binary = type && strstr(type, "application/x-emi-binary") != NULL;
         response.ok = status < 400;
     }
 
     curl_slist_free_all(all_headers);
     curl_easy_cleanup(curl);
     return response;
+}
+
+/* fetchx_request_body with a json body (nul terminated, may be NULL). */
+static inline FetchxResponse fetchx_request(
+    const char* method,
+    const char* url,
+    const char* json_body,
+    struct curl_slist* headers,
+    const FetchxContext* ctx
+) {
+    return fetchx_request_body(method, url, json_body, json_body ? strlen(json_body) : 0, "application/json", NULL, headers, ctx);
 }
 
 /* ---- reactive (server-sent events) ---------------------------------------- */

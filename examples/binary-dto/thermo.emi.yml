@@ -1,0 +1,114 @@
+# Dtos made of numbers, booleans, strings and objects of those get the emi binary encoding next to json (see
+# .claude/rules/binary-dto.md): TelemetryDto, LabelDto, DeviceDto and the action bodies do. TaggedDto (an array) does
+# not; its nested meta object does.
+name: thermo
+dtos:
+  - name: telemetry
+    fields:
+      - name: temperature
+        type: float32
+      - name: humidity
+        type: float64?
+      - name: count
+        type: int
+      - name: uptime
+        type: int64
+      - name: offset
+        type: int32?
+      - name: on
+        type: bool
+      - name: heater
+        type: bool?
+      - name: fan
+        type: bool
+      - name: door
+        type: bool
+      - name: window
+        type: bool
+      - name: alarm
+        type: bool
+      - name: light
+        type: bool
+      - name: pump
+        type: bool?
+      - name: valve
+        type: bool?
+      - name: eco
+        type: bool
+  - name: label
+    fields:
+      - name: title
+        type: string
+      - name: pos
+        type: object
+        fields:
+          - name: x
+            type: float64
+          - name: y
+            type: float64
+  - name: device
+    fields:
+      - name: id
+        type: int64
+      - name: name
+        type: string
+      - name: note
+        type: string?
+      - name: online
+        type: bool
+      - name: reading
+        type: object
+        fields:
+          - name: value
+            type: float32
+          - name: unit
+            type: string
+      - name: location
+        type: object?
+        fields:
+          - name: lat
+            type: float64
+          - name: lng
+            type: float64
+      - name: battery
+        type: int?
+  - name: tagged
+    fields:
+      - name: tags
+        type: array
+        primitive: string
+      - name: meta
+        type: object
+        fields:
+          - name: version
+            type: int
+actions:
+  - name: report
+    url: /report
+    method: post
+    in:
+      dto: TelemetryDto
+    out:
+      fields:
+        - name: accepted
+          type: bool
+        - name: next
+          type: int64?
+  - name: setTarget
+    url: /target/:zone
+    method: post
+    in:
+      fields:
+        - name: target
+          type: float32
+        - name: boost
+          type: bool?
+    out:
+      dto: TelemetryDto
+  - name: register
+    url: /devices
+    method: post
+    in:
+      dto: DeviceDto
+    out:
+      dto: DeviceDto

@@ -245,6 +245,7 @@ func JsModuleFullVirtualFiles(module *core.Emi, ctx core.MicroGenContext) ([]cor
 			RecognizedComplexes: complexes,
 			Description:         dto.Description,
 			Implements:          JsInterfaceRefs(module, ctx, dto.Implements),
+			Binary:              true,
 		})
 		if err != nil {
 			return nil, err

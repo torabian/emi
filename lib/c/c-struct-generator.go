@@ -23,6 +23,9 @@ type cRenderedStruct struct {
 	Doc         string
 	Fields      []cFieldPlan
 	InlineEnums []*cRenderedEnum
+	// Binary: the emi binary functions of the struct (c-binary.go); "" when its fields can not be encoded so, or
+	// when binary is off.
+	Binary string
 }
 
 // CCommonObjectContext configures a single struct-generation pass - used
@@ -30,13 +33,16 @@ type cRenderedStruct struct {
 type CCommonObjectContext struct {
 	RootTypeName        string
 	RecognizedComplexes []RecognizedComplex
+	// SkipBinary leaves out the emi binary functions (c-binary.go) for this pass; they are generated for every struct
+	// made only of numbers and booleans unless this is set or the no-binary tag is given.
+	SkipBinary bool
 }
 
 // renderStructs walks the field tree, flattening every object/array-of-object
 // field into its own companion struct, and every inline `enum: of:` field
 // into its own companion enum - both named by concatenating the parent
 // chain, exactly like the sibling generators.
-func renderStructs(fields []*core.EmiField, typeName string, prefixName string, complexes []RecognizedComplex) []cRenderedStruct {
+func renderStructs(fields []*core.EmiField, typeName string, prefixName string, complexes []RecognizedComplex, binary bool) []cRenderedStruct {
 	fieldPlans := make([]cFieldPlan, 0, len(fields))
 	inlineEnums := []*cRenderedEnum{}
 	for _, f := range fields {
@@ -56,6 +62,9 @@ func renderStructs(fields []*core.EmiField, typeName string, prefixName string, 
 		Fields:      fieldPlans,
 		InlineEnums: inlineEnums,
 	}
+	if binary {
+		current.Binary = renderCBinary(prefixName, fields)
+	}
 
 	out := []cRenderedStruct{}
 	for _, f := range fields {
@@ -66,7 +75,7 @@ func renderStructs(fields []*core.EmiField, typeName string, prefixName string, 
 			f.Type == core.FieldTypeArray || f.Type == core.FieldTypeArrayNullable ||
 			f.Type == core.FieldTypeList || f.Type == core.FieldTypeListNullable {
 			childPrefix := prefixName + core.ToUpper(f.Name)
-			out = append(out, renderStructs(f.Fields, core.ToUpper(f.Name), childPrefix, complexes)...)
+			out = append(out, renderStructs(f.Fields, core.ToUpper(f.Name), childPrefix, complexes, binary)...)
 		}
 	}
 
@@ -172,12 +181,13 @@ static inline cJSON* {{ .TypeName }}_to_json(const {{ .TypeName }}* self) {
 {{- end }}
     return json;
 }
+{{ if .Binary }}{{ $.binaryHelpers }}{{ .Binary }}{{ end }}
 {{ end }}
 `))
 
 func renderCStructs(structs []cRenderedStruct) (string, error) {
 	var buf bytes.Buffer
-	if err := cStructTmpl.Execute(&buf, core.H{"structs": structs}); err != nil {
+	if err := cStructTmpl.Execute(&buf, core.H{"structs": structs, "binaryHelpers": cBinaryHelpers}); err != nil {
 		return "", err
 	}
 	return buf.String(), nil
@@ -201,7 +211,7 @@ func CCommonObjectGenerator(fields []*core.EmiField, ctx core.MicroGenContext, c
 		res.CodeChunkDependensies = append(res.CodeChunkDependensies, HeaderIncludeDependency(target)...)
 	}
 
-	structs := renderStructs(fields, cctx.RootTypeName, cctx.RootTypeName, cctx.RecognizedComplexes)
+	structs := renderStructs(fields, cctx.RootTypeName, cctx.RootTypeName, cctx.RecognizedComplexes, !cctx.SkipBinary && !ctx.HasTag(NoBinary))
 	if len(structs) > 0 {
 		res.Tokens = append(res.Tokens, core.GeneratedScriptToken{Name: TOKEN_ROOT_CLASS, Value: cctx.RootTypeName})
 	}

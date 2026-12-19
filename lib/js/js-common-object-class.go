@@ -27,6 +27,18 @@ type jsRenderedDataClass struct {
 
 	// For typescript, it has the Partial types.
 	DataSourceStatement string
+
+	// HasBinary: the class has the emi binary methods (js-binary.go).
+	HasBinary bool
+}
+
+func jsClassesHaveBinary(classes []jsRenderedDataClass) bool {
+	for _, c := range classes {
+		if c.HasBinary || jsClassesHaveBinary(c.SubClasses) {
+			return true
+		}
+	}
+	return false
 }
 
 // Is is a bit weird function I am adding to capture type.
@@ -76,6 +88,13 @@ func jsRenderDataClasses(fields []*core.EmiField, className, treeLocation string
 
 	if isTypeScript {
 		currentClass.DataSourceStatement = fmt.Sprintf("const d = data as Partial<%v>;", currentClass.ClassName)
+	}
+
+	if jsctx.Binary && !ctx.HasTag(NoBinary) && !ctx.HasTag(NoClass) {
+		if code := renderJsBinary(fields, treeLocation, isTypeScript); code != "" {
+			currentClass.ClassStaticFunctions = append(currentClass.ClassStaticFunctions, code)
+			currentClass.HasBinary = true
+		}
 	}
 
 	for _, f := range fields {
@@ -380,6 +399,12 @@ func JsCommonObjectClassGenerator(fields []*core.EmiField, ctx core.MicroGenCont
 	var translationTypeDeclaration string
 
 	renderedClasses := jsRenderDataClasses(fields, jsctx.RootClassName, jsctx.RootClassName, "", true, ctx, jsctx)
+	if jsClassesHaveBinary(renderedClasses) {
+		res.CodeChunkDependensies = append(res.CodeChunkDependensies, core.CodeChunkDependency{
+			Objects:  []string{"EmiBinaryReader", "EmiBinaryWriter"},
+			Location: getSdkAwareLocation(ctx, INTERNAL_SDK_JS_LOCATION, "emiBinary"),
+		})
+	}
 	if len(renderedClasses) > 0 {
 		res.Tokens = append(res.Tokens, core.GeneratedScriptToken{Name: TOKEN_ROOT_CLASS, Value: renderedClasses[0].ClassName})
 		res.Tokens = append(res.Tokens, core.GeneratedScriptToken{Name: TOKEN_OBJ_CLASS, Value: renderedClasses[0].ClassName})

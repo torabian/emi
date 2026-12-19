@@ -31,6 +31,10 @@ type JsCommonObjectContext struct {
 	// Interfaces the dto implements (TypeScript only): its class declares `implements`
 	// for each and imports them - see js-interfaces.go.
 	Implements []JsInterfaceRef
+
+	// Binary gives the classes made of numbers, booleans, strings and objects the emi binary encoding (js-binary.go),
+	// unless --tags no-binary: dtos and action bodies, not events or permissions.
+	Binary bool
 }
 
 // This function can be used in different locations of the code generation,

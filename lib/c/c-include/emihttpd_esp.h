@@ -192,8 +192,9 @@ static inline char* emihttpd_req_query(emihttpd_req_t* req) {
 /* Reads the whole body into a NUL terminated malloc'd buffer. Returns 0 on
  * success (an empty body gives an empty string), -1 when it exceeds
  * EMIHTTPD_MAX_BODY, -2 on a socket error or out of memory. */
-static inline int emihttpd_req_body(emihttpd_req_t* req, char** out) {
+static inline int emihttpd_req_body_n(emihttpd_req_t* req, char** out, size_t* len) {
     *out = NULL;
+    if (len) *len = 0;
     size_t total = req->content_len;
     if (total > EMIHTTPD_MAX_BODY) return -1;
     char* buf = (char*) malloc(total + 1);
@@ -207,7 +208,29 @@ static inline int emihttpd_req_body(emihttpd_req_t* req, char** out) {
     }
     buf[got] = '\0';
     *out = buf;
+    if (len) *len = got; /* a binary body can hold nul bytes */
     return 0;
+}
+
+static inline int emihttpd_req_body(emihttpd_req_t* req, char** out) {
+    return emihttpd_req_body_n(req, out, NULL);
+}
+
+/* true when the header `name` of the request contains `needle`. */
+static inline bool emihttpd_req_header_has(emihttpd_req_t* req, const char* name, const char* needle) {
+    char value[128];
+    if (httpd_req_get_hdr_value_str(req, name, value, sizeof(value)) != ESP_OK) return false;
+    return strstr(value, needle) != NULL;
+}
+
+/* ---- the emi binary encoding (application/x-emi-binary) ------------------------------------------ */
+
+static inline bool emihttpd_req_is_binary(emihttpd_req_t* req) {
+    return emihttpd_req_header_has(req, "Content-Type", "application/x-emi-binary");
+}
+
+static inline bool emihttpd_req_wants_binary(emihttpd_req_t* req) {
+    return emihttpd_req_header_has(req, "Accept", "application/x-emi-binary");
 }
 
 /* ---- answering ------------------------------------------------------------------------------ */
@@ -221,6 +244,16 @@ static inline int emihttpd_reply_json(emihttpd_req_t* req, int status, const cha
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", EMIHTTPD_CORS_ORIGIN); /* no preflight on this server: register an OPTIONS route */
 #endif
     return httpd_resp_send(req, json ? json : "", json ? HTTPD_RESP_USE_STRLEN : 0) == ESP_OK ? 0 : -1;
+}
+
+/* Sends len bytes of the emi binary encoding with the given status. 0 on success. */
+static inline int emihttpd_reply_binary(emihttpd_req_t* req, int status, const uint8_t* data, size_t len) {
+    httpd_resp_set_status(req, emihttpd_status_line(status));
+    httpd_resp_set_type(req, "application/x-emi-binary");
+#ifndef EMIHTTPD_NO_CORS
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", EMIHTTPD_CORS_ORIGIN);
+#endif
+    return httpd_resp_send(req, (const char*) data, (ssize_t) len) == ESP_OK ? 0 : -1;
 }
 
 /* Sends `{"error":"<msg>"}` - msg must not need JSON escaping (use plain text). */

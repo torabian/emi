@@ -41,6 +41,10 @@ const TextRouter core.CTag = "text-router"
 // argc, argv) runs a command on the router the handlers are registered on, in process, as the text transport does.
 const Cli core.CTag = "cli"
 
+// NoBinary leaves out the emi binary encoding: Type_to_binary / Type_from_binary of the structs made only of numbers
+// and booleans, and the application/x-emi-binary bodies of the actions using them (see c-binary.go).
+const NoBinary core.CTag = "no-binary"
+
 // CompilerTags lists every tag this package understands, for `emi tags` to
 // display. Keep in sync with the const list above.
 var CompilerTags = []core.CompilerTagDoc{
@@ -52,5 +56,6 @@ var CompilerTags = []core.CompilerTagDoc{
 	{Tag: Kconfig, Description: "Generate Kconfig.<module> from the config: block (bool/int/string, default, min/max, depends); symbols are <MODULE>_<NAME>, so C sees CONFIG_<MODULE>_<NAME>"},
 	{Tag: TextRouter, Description: "With mongoose-server: ship emitext.h so the same routes also answer text requests (\":::get /api/device\" -> \":::200 {...}\") over serial, USB or BLE bytes"},
 	{Tag: Cli, Description: "With mongoose-server: generate emi_cli.h, one command line command per action (path parameters, query and request fields as flags), run in process on the registered handlers with emi_cli_main; ships emicli.h and the vendored argparse (compile argparse/argparse.c)"},
+	{Tag: NoBinary, Description: "Skip the emi binary encoding (Type_to_binary/Type_from_binary of the structs made only of numbers and booleans, and the application/x-emi-binary request/response bodies of actions using them)"},
 	{Tag: EspServer, Description: "Generate ESP-IDF esp_http_server handlers (incl. websocket sessions for reactive actions) instead of client functions"},
 }

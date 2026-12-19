@@ -334,6 +334,12 @@ Packed entities (` + "`--tags pack`" + `, alone or with sqlite): every entity ge
 file or an NVS blob where there is no SQLite; no sqlite3.h needed (` + "`-DEMI_NO_SQLITE`" + ` leaves the SQLite functions of a
 header out). Only append fields to an entity which has been stored: a newer program reads an older blob. See emipack.h.
 
+Binary dtos (on unless ` + "`--tags no-binary`" + `): every struct made only of numbers and booleans (` + "`int/int32/int64/float32/float64/bool`" + `,
+nullable or not) also gets ` + "`Type_to_binary(self, buf, cap)`" + ` / ` + "`Type_from_binary(self, buf, len)`" + ` and ` + "`Type_EMI_BINARY_MAX`" + `: bools as bits,
+numbers fixed width little endian, no allocation and no cJSON. Server actions using such a type take a body with
+` + "`Content-Type: application/x-emi-binary`" + ` and answer binary to ` + "`Accept: application/x-emi-binary`" + `; client actions get
+` + "`<action>_binary(...)`" + `, the same call over the binary encoding. The Go target writes the same bytes. See examples/binary-dto.
+
 Action functions (` + "`create_widget_action(...)`" + ` etc.) return ` + "`NULL`" + ` on any
 failure (transport-level or a non-2xx status) - pass a ` + "`FetchxResponse*`" + ` as
 their last argument to inspect ` + "`.status_code`" + `/` + "`.error_message`" + ` on failure (and

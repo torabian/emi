@@ -14,6 +14,7 @@ const NoJsDoc core.CTag = "no-jsdoc"           // skip the JSDoc @typedef sectio
 const NoClass core.CTag = "no-class"           // skip the generated dto class body (both JS and TS) - keep only the type declaration (see js-common-object.go)
 const NoDefinition core.CTag = "no-definition" // skip the `static Definition = {...}` JSON dump on every generated action class (see js-action-main-class.go)
 const NoInterfaces core.CTag = "no-interfaces" // skip generating interfaces and `implements` clauses (the fields are still included) - see js-interfaces.go
+const NoBinary core.CTag = "no-binary"         // skip the emi binary encoding (toBinary/fromBinary) of dtos and action bodies (see js-binary.go)
 const JsonSchema core.CTag = "json-schema"     // opt-in: also generate {Dto}.schema.json/Form.tsx for module dtos and action request/response fields (see JsModuleFullVirtualFiles in js-module.go). Off by default.
 
 // CompilerTags lists every tag this package understands, for `emi tags` to
@@ -31,4 +32,5 @@ var CompilerTags = []core.CompilerTagDoc{
 	{Tag: NoClass, Description: "Skip the generated DTO class body (both JS and TS) - keep only the type declaration"},
 	{Tag: NoDefinition, Description: "Skip the `static Definition = {...}` JSON dump on every generated action class"},
 	{Tag: JsonSchema, Description: "Injects the json schema into the code generated."},
+	{Tag: NoBinary, Description: "Skip the emi binary encoding (application/x-emi-binary): toBinary()/fromBinary() on dtos and action bodies, and the binary option of the fetch functions"},
 }

@@ -78,6 +78,7 @@ func GetJsPublicActions() core.PublicAPIActions {
 							RootClassName:       dto.GetClassName(),
 							RecognizedComplexes: []RecognizedComplex{},
 							Description:         dto.Description,
+							Binary:              true,
 						})
 					},
 				)
@@ -200,6 +201,7 @@ var JsPrimaryAction = core.ActionFile{
 				RootClassName:       emiDto.GetClassName(),
 				RecognizedComplexes: []RecognizedComplex{},
 				Description:         emiDto.Description,
+				Binary:              true,
 			})
 
 			if err != nil {

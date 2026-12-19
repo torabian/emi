@@ -116,6 +116,12 @@ var bindErrorCatalog = map[string]map[string]string{
 		"ru": "Отправленные данные формы неверны или содержат некорректные поля. Проверьте форму и убедитесь, что все обязательные поля заполнены правильно.",
 		"es": "Los datos del formulario enviados no son válidos o contienen campos incorrectos. Revise el formulario y asegúrese de que todos los campos obligatorios estén completos.",
 	},
+	"EmiBinaryDecodingError": {
+		"en": "The binary body (application/x-emi-binary) does not match the expected type: the client and the server may be built from different versions of it.",
+	},
+	"EmiBinaryUnsupported": {
+		"en": "This action does not take a binary body (application/x-emi-binary): send it as json.",
+	},
 	"JsonDecodingError": {
 		"en": "Unknown error happened upon decoding.",
 		"fa": "خطای ناشناخته‌ای هنگام پردازش رخ داد.",

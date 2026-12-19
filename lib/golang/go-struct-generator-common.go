@@ -31,6 +31,12 @@ type goRenderedStruct struct {
 	FullClassName   string
 	ClassNamePath   string
 	CliCastFunction string
+
+	// BinaryCodec: the emi binary methods of the struct (go-binary.go), "" when its fields can not be encoded so
+	// or binary is off. BinaryUsesMath / BinaryUsesEncoding: they need the math / encoding/binary package.
+	BinaryCodec        string
+	BinaryUsesMath     bool
+	BinaryUsesEncoding bool
 }
 
 // Is is a bit weird function I am adding to capture type.
@@ -62,6 +68,10 @@ type GoCommonStructContext struct {
 	// an interface - the interface declares the struct once, and every implementer's
 	// nested type is an alias of it, so the accessor of the interface returns one type.
 	Aliases map[string]string
+
+	// Binary gives the structs made of numbers, booleans, strings and objects the emi binary encoding (go-binary.go), unless the
+	// no-binary tag is set. Set for dtos and action bodies.
+	Binary bool
 }
 
 func goRenderStructs(fields []*core.EmiField, className, treeLocation string, fieldDepth string, prefixName string, ctx core.MicroGenContext, goctx GoCommonStructContext) []goRenderedStruct {
@@ -83,6 +93,10 @@ func goRenderStructs(fields []*core.EmiField, className, treeLocation string, fi
 
 	if target, ok := goctx.Aliases[prefixName]; ok {
 		currentClass.AliasOf = target
+	}
+
+	if goctx.Binary && !ctx.HasTag(NoBinary) && currentClass.AliasOf == "" {
+		currentClass.BinaryCodec, currentClass.BinaryUsesMath, currentClass.BinaryUsesEncoding = renderGoBinary(prefixName, fields, goctx.Aliases)
 	}
 
 	for _, f := range fields {
