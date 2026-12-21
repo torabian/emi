@@ -72,6 +72,18 @@ func (x *{{ .rootClass }}) Json() string {
 		return nil, err
 	}
 
+	featureCode, featureDeps, err := appendGoDtoFeatures(GoDtoFeatureInput{
+		ClassName: core.ToUpper(goctx.RootClassName),
+		Fields:    fields,
+		Context:   goctx,
+		Emigo:     GetCommonFlags(ctx).Emigo,
+	})
+	if err != nil {
+		return nil, err
+	}
+	buf.WriteString(featureCode)
+	v.Res.CodeChunkDependensies = append(v.Res.CodeChunkDependensies, featureDeps...)
+
 	result := buf.String()
 
 	v.Res.ActualScript = []byte(result)

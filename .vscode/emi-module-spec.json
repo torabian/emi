@@ -457,6 +457,13 @@
           "type": "object",
           "description": "Tags are key/pair values which might be useful in some languages - such as golang. There you can specifiy extra tags for language."
         },
+        "features": {
+          "items": {
+            "$ref": "#/definitions/EmiFieldFeature"
+          },
+          "type": "array",
+          "description": "What is special about the value. A name or one name with its parameters. Which names exist depends on the compiler."
+        },
         "column": {
           "type": "string",
           "description": "SQL fragment (column name or expression) emitted when this column is selected. Defaults to the snake_cased field name when empty; set it to override the column name used in the query."
@@ -574,7 +581,7 @@
         },
         "depends": {
           "type": "string",
-          "description": "Kconfig expression (&&"
+          "description": "Kconfig expression (\u0026\u0026"
         },
         "fields": {
           "items": {
@@ -891,10 +898,21 @@
           },
           "type": "object",
           "description": "Tags are key/pair values which might be useful in some languages - such as golang. There you can specifiy extra tags for language."
+        },
+        "features": {
+          "items": {
+            "$ref": "#/definitions/EmiFieldFeature"
+          },
+          "type": "array",
+          "description": "What is special about the value. A name or one name with its parameters. Which names exist depends on the compiler."
         }
       },
       "additionalProperties": false,
       "type": "object"
+    },
+    "EmiFieldFeature": {
+      "type": "string",
+      "description": "No field features are registered in this compiler."
     },
     "EmiFieldMatch": {
       "properties": {
@@ -1076,6 +1094,13 @@
           "type": "object",
           "description": "Tags are key/pair values which might be useful in some languages - such as golang. There you can specifiy extra tags for language."
         },
+        "features": {
+          "items": {
+            "$ref": "#/definitions/EmiFieldFeature"
+          },
+          "type": "array",
+          "description": "What is special about the value. A name or one name with its parameters. Which names exist depends on the compiler."
+        },
         "context": {
           "type": "string",
           "enum": [
@@ -1188,7 +1213,7 @@
       "properties": {
         "name": {
           "type": "string",
-          "description": "Name of the interface in camel case. The generated type is the PascalCase form (purchasable -> Purchasable)."
+          "description": "Name of the interface in camel case. The generated type is the PascalCase form (purchasable -\u003e Purchasable)."
         },
         "description": {
           "type": "string",
@@ -1327,7 +1352,7 @@
         },
         "params": {
           "$ref": "#/definitions/EmiActionBody",
-          "description": "Parameters that scope this permission (e.g. the workspaceId a grant applies within). fields becomes a typed DTO named <FullKey>PermissionParams in go"
+          "description": "Parameters that scope this permission (e.g. the workspaceId a grant applies within). fields becomes a typed DTO named \u003cFullKey\u003ePermissionParams in go"
         }
       },
       "additionalProperties": false,
@@ -1445,7 +1470,7 @@
             "$ref": "#/definitions/EmiFieldTemplate"
           },
           "type": "array",
-          "description": "Reusable field shapes. Any field can build itself from one with use: <name>."
+          "description": "Reusable field shapes. Any field can build itself from one with use: \u003cname\u003e."
         }
       },
       "additionalProperties": false,
@@ -1535,7 +1560,7 @@
         },
         "defaultPermissions": {
           "type": "boolean",
-          "description": "When true (default false) the compiler adds a permission group named after the entity to the module permissions: <entity>.* with children <entity>.query / .create / .update / .delete. A hand-declared permission of the same name wins."
+          "description": "When true (default false) the compiler adds a permission group named after the entity to the module permissions: \u003centity\u003e.* with children \u003centity\u003e.query / .create / .update / .delete. A hand-declared permission of the same name wins."
         },
         "features": {
           "$ref": "#/definitions/Module3EntityFeatures",

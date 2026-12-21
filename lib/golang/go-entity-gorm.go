@@ -110,6 +110,8 @@ func hiddenSibling(name string, fieldType core.FieldType, complex string, gormTa
 // named with (matching GoCommonStructGenerator's nested-struct naming exactly): the
 // entity's class name at the top level, or {parentPrefix}{ParentFieldName} once
 // recursed into an object/object? field.
+//
+// A hidden sibling holds the same data as its field, so it takes the field's features.
 func applyEntityGormTags(entity *core.Module3Entity, childStructPrefix string, fields []*core.EmiField, identityStructs []string) ([]*core.EmiField, []string) {
 	var extra []*core.EmiField
 
@@ -123,6 +125,7 @@ func applyEntityGormTags(entity *core.Module3Entity, childStructPrefix string, f
 		}
 
 		hasOverride := field.Tags["gorm"] != ""
+		firstSibling := len(extra)
 
 		switch field.Type {
 		case core.FieldTypeArray, core.FieldTypeArrayNullable:
@@ -263,6 +266,12 @@ func applyEntityGormTags(entity *core.Module3Entity, childStructPrefix string, f
 		case core.FieldTypeMap, core.FieldTypeSlice, core.FieldTypeAny:
 			if !hasOverride {
 				field.Tags["gorm"] = "serializer:json"
+			}
+		}
+
+		for _, sibling := range extra[firstSibling:] {
+			for _, name := range core.CollectFieldFeatures([]*core.EmiField{field}) {
+				sibling.Features = append(sibling.Features, core.EmiFieldFeature{Name: name})
 			}
 		}
 

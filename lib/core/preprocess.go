@@ -56,6 +56,10 @@ func (m *Emi) Preprocess() error {
 		return err
 	}
 
+	if err := m.validateFieldFeatures(); err != nil {
+		return err
+	}
+
 	if err := m.resolveInterfaces(); err != nil {
 		return err
 	}
