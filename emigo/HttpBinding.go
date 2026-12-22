@@ -11,7 +11,8 @@ import (
 * The net/http counterpart of GinBinding.go. Deliberately gin-free so it
 * compiles under GOOS=js/wasm as well as a real net/http server - the same
 * typed handler emi generates runs on both. Only JSON is supported here
-* (matching what the generated {{Action}}HttpHandler needs); an application
+* (matching what the generated {{Action}}HttpHandler needs), plus the emi
+* binary encoding (application/x-emi-binary, see EmiBinary.go); an application
 * that wants YAML/XML/form support over plain net/http can call
 * BindJsonBytes/BindYamlBytes/BindXmlBytes from BindFormats.go directly.
 **/
@@ -31,6 +32,9 @@ func BindHttpRequestBody(r *http.Request, body any) error {
 	data, err := io.ReadAll(r.Body)
 	if err != nil {
 		return &BindBodyReadError{Kind: "unknown", Err: err}
+	}
+	if IsEmiBinaryMedia(r.Header.Get("Content-Type")) {
+		return BindEmiBinaryBytes(data, body)
 	}
 	if len(data) == 0 {
 		return nil

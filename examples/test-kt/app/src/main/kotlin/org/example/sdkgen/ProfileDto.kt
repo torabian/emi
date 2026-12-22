@@ -7,7 +7,7 @@ import kotlinx.serialization.json.*
 @Serializable
 data class ProfileDto (
 		@SerialName("displayName")  val displayName: String  = "",
-		@SerialName("bio")  val bio: MaybeField<String>  = MaybeField(Maybe.Absent),
+		@SerialName("bio")  @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)  val bio: MaybeField<String>  = MaybeField(Maybe.Absent),
 		@SerialName("address")  val address:  ProfileDtoAddress ,
 		@SerialName("tags")  val tags: List<String>  = emptyList(),
 		@SerialName("score")  val score: Double  = 0.0,

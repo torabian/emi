@@ -92,6 +92,9 @@ type EmiField struct {
 
 	// Tags are key/pair values which might be useful in some languages - such as golang. There you can specifiy extra tags for language.
 	Tags map[string]string `yaml:"tags,omitempty" json:"tags,omitempty" jsonschema:"description=Tags are key/pair values which might be useful in some languages - such as golang. There you can specifiy extra tags for language."`
+
+	// Features say what the value is (see RegisterFieldFeature); each compiler decides what to generate for them.
+	Features []EmiFieldFeature `yaml:"features,omitempty" json:"features,omitempty" jsonschema:"description=What is special about the value. A name or one name with its parameters. Which names exist depends on the compiler."`
 }
 
 func (x *EmiField) PublicName() string {

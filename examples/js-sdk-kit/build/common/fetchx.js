@@ -1,3 +1,4 @@
+import { encodeEmiBinaryBody, isEmiBinaryDecodable, isEmiBinaryMedia, } from "./emiBinary";
 export class TypedResponse extends Response {
     json() {
         return super.json();
@@ -14,6 +15,8 @@ export async function fetchx(input, init, ctx) {
             fetchFn = ctx.fetchOverrideFn;
         }
     }
+    // a dto body is sent in the emi binary encoding when Content-Type asks for it
+    reqInit = encodeEmiBinaryBody(reqInit);
     res = (await fetchFn(url, reqInit));
     if (ctx) {
         res = await ctx.handle(res);
@@ -23,13 +26,26 @@ export async function fetchx(input, init, ctx) {
 function isConstructor(fn) {
     return (typeof fn === "function" && fn.prototype && fn.prototype.constructor === fn);
 }
-export async function handleFetchResponse(res, dto, onMessage, signal) {
+/**
+ * binaryType: the response dto class. An answer in the emi binary encoding
+ * (Content-Type: application/x-emi-binary, sent when the request's Accept
+ * asked for it) is read with its static fromBinary: the bare dto, never an
+ * envelope. Without one (or for a type without the encoding) result is the
+ * raw bytes, a Uint8Array.
+ */
+export async function handleFetchResponse(res, dto, onMessage, signal, binaryType) {
     const ct = res.headers.get("content-type") || "";
     const cd = res.headers.get("content-disposition") || "";
     if (ct.includes("text/event-stream")) {
         return SSEFetch(res, onMessage, signal);
     }
-    if (cd.includes("attachment") ||
+    if (isEmiBinaryMedia(ct)) {
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        res.result = isEmiBinaryDecodable(binaryType)
+            ? binaryType.fromBinary(bytes)
+            : bytes;
+    }
+    else if (cd.includes("attachment") ||
         (!ct.includes("json") && !ct.startsWith("text/"))) {
         res.result = res.body;
     }

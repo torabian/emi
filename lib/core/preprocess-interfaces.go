@@ -2,6 +2,7 @@ package core
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 
 	"gopkg.in/yaml.v2"
@@ -201,6 +202,13 @@ func (m *Emi) includeInterfaces(kind, owner, ownerContext string, implements []s
 					return fmt.Errorf("%s %q declares field %q as %s, but interface %q requires %s",
 						kind, owner, f.Name, fieldShape(own), name, fieldShape(f))
 				}
+				// A nested struct is the interface's own (the owner's is an alias of it), so
+				// a feature only the owner lists on a nested field would be lost.
+				if path, feature := unsharedNestedFeature(own.Fields, f.Fields); feature != "" {
+					return fmt.Errorf("%s %q lists feature %q on %s.%s, a struct interface %q declares: list it on the interface",
+						kind, owner, feature, own.Name, path, name)
+				}
+				own.addFeatures(f.Features)
 				continue
 			}
 
@@ -334,4 +342,25 @@ func (m *Emi) interfaceBodies() []interfaceBody {
 		}
 	}
 	return items
+}
+
+// unsharedNestedFeature returns the first nested field of own, with the feature, which the
+// same field of shared does not list.
+func unsharedNestedFeature(own, shared []*EmiField) (string, string) {
+	for _, o := range own {
+		for _, s := range shared {
+			if o == nil || s == nil || o.Name != s.Name {
+				continue
+			}
+			for _, feature := range o.Features {
+				if shared, ok := s.Feature(feature.Name); !ok || !reflect.DeepEqual(shared.Params, feature.Params) {
+					return o.Name, feature.Name
+				}
+			}
+			if path, feature := unsharedNestedFeature(o.Fields, s.Fields); feature != "" {
+				return o.Name + "." + path, feature
+			}
+		}
+	}
+	return "", ""
 }

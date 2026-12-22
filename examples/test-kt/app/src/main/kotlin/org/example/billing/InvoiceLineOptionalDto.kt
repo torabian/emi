@@ -8,9 +8,9 @@ import org.example.money.Money
   // The base class definition for invoiceLineOptionalDto
 @Serializable
 data class InvoiceLineOptionalDto (
-		@SerialName("uniqueId")  val uniqueId: MaybeField<String>  = MaybeField(Maybe.Absent),
-		@SerialName("description")  val description: MaybeField<String>  = MaybeField(Maybe.Absent),
-		@SerialName("quantity")  val quantity: MaybeField<Int> ,
+		@SerialName("uniqueId")  @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)  val uniqueId: MaybeField<String>  = MaybeField(Maybe.Absent),
+		@SerialName("description")  @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)  val description: MaybeField<String>  = MaybeField(Maybe.Absent),
+		@SerialName("quantity")  @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)  val quantity: MaybeField<Int>  = MaybeField(Maybe.Absent),
 		@SerialName("unitPrice")  val unitPrice: Money ,
-		@SerialName("product")  val product: MaybeField<ProductDto>  = MaybeField(Maybe.Absent),
+		@SerialName("product")  @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)  val product: MaybeField<ProductDto>  = MaybeField(Maybe.Absent),
 )

@@ -153,6 +153,7 @@ func JsActionManifestRealms(
 		fields, err := JsCommonObjectGenerator(action.GetRequestFields(), ctx, JsCommonObjectContext{
 			RootClassName:       actionRealms.ActionName + "Req",
 			RecognizedComplexes: complexes,
+			Binary:              true,
 		})
 
 		if err != nil {
@@ -172,6 +173,7 @@ func JsActionManifestRealms(
 		fields, err := JsCommonObjectGenerator(action.GetResponseFields(), ctx, JsCommonObjectContext{
 			RootClassName:       outClassName,
 			RecognizedComplexes: complexes,
+			Binary:              true,
 		})
 		if err != nil {
 			return nil, nil, err

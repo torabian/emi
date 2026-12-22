@@ -21,13 +21,17 @@ docs-pdf-dark:
 docs-pdf-clean:
 	cd docs/latex && rm -f main.aux main.log main.out main.toc dark.aux dark.log dark.out dark.toc
 
+# The json schemas editors autocomplete from, generated from the Go types (field features included).
+spec:
+	go run ./cmd/emi spec --output .vscode/
+	go run ./cmd/emi spec --output ./playground/public/
+
 build:
 	make build-js-sdks && \
 	make build-envelopes && \
 	go build -ldflags "-s -w" -o ./emi ./cmd/emi && \
 	make wasm && \
-	./emi spec --output .vscode/ && \
-	./emi spec --output ./playground/public/
+	make spec
 
 win:
 	go build -ldflags "-s -w" -o ./emi.exe ./cmd/emi

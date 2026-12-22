@@ -1,6 +1,7 @@
 package emigorm
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -40,8 +41,8 @@ func TestRegisterQueryOperators_ContainsTranspilesToCaseInsensitiveLike(t *testi
 // escapes a string literal argument before handing it to a custom operator
 // (Parser.primitiveToSQL doubles embedded `'`, then wraps the result in
 // `'...'`), so registerQueryOperators must only strip that outer quote pair
-// back off, not escape the value a second time (which would double `''` into
-// `''''`, corrupting the query).
+// back off, not escape the value a second time (which would double `”` into
+// `””`, corrupting the query).
 func TestRegisterQueryOperators_ContainsDoesNotDoubleEscapeQuotes(t *testing.T) {
 	tr, err := jsonlogic2sql.NewTranspiler(jsonlogic2sql.DialectPostgreSQL)
 	if err != nil {
@@ -177,5 +178,49 @@ func TestApplyQueryFilter_ContainsRunsOnSQLite(t *testing.T) {
 	}
 	if n := count(`{"and":[{">=":[{"var":"age"},30]},{"==":[{"var":"name"},"Alice"]}]}`); n != 1 {
 		t.Errorf("the standard operators: %d rows, want 1", n)
+	}
+}
+
+// sort is the caller's text and lands in ORDER BY, which is raw sql.
+func TestApplyQuerySort_OnlyColumns(t *testing.T) {
+	type account struct {
+		Id       int64 `json:"-"`
+		Name     string
+		Password string `json:"-"`
+	}
+	db, err := gorm.Open(gormtests.DummyDialector{}, &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	sorted := func(sort string, withModel bool) error {
+		var out []map[string]any
+		tx := db.Session(&gorm.Session{DryRun: true}).Table("accounts")
+		if withModel {
+			tx = db.Session(&gorm.Session{DryRun: true}).Model(&account{})
+		}
+		return ApplyQuerySort(tx, sort).Find(&out).Error
+	}
+
+	for _, sort := range []string{"", "name", "name desc", "NAME ASC, id desc", "accounts.name", "name desc nulls last", "id", "id desc"} {
+		if err := sorted(sort, true); err != nil {
+			t.Errorf("%q refused: %v", sort, err)
+		}
+	}
+	bad := []string{
+		"CASE WHEN (SELECT 1)=1 THEN id ELSE -id END", "(select password from accounts)", "length(name)",
+		"name; drop table accounts", "id desc,", "name -- x", "1", "'a'", "name collate nocase",
+	}
+	for _, sort := range bad {
+		for _, withModel := range []bool{true, false} {
+			if err := sorted(sort, withModel); !errors.Is(err, ErrInvalidSort) {
+				t.Errorf("%q (model %v) passed: %v", sort, withModel, err)
+			}
+		}
+	}
+	for _, sort := range []string{"password", "missing", "other.name"} {
+		if err := sorted(sort, true); !errors.Is(err, ErrInvalidSort) {
+			t.Errorf("%q passed: %v", sort, err)
+		}
 	}
 }

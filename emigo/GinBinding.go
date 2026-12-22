@@ -105,6 +105,12 @@ func BindGinRequestBody(c *gin.Context, body any) error {
 			return err
 		}
 		return BindXmlBytes(bodyBytes, body)
+	case bindContentTypeEmiBinary:
+		bodyBytes, err := ginBodyToBytes(c)
+		if err != nil {
+			return err
+		}
+		return BindEmiBinaryBytes(bodyBytes, body)
 	default:
 		bodyBytes, err := ginBodyToBytes(c)
 		if err != nil {
@@ -122,6 +128,7 @@ const (
 	bindContentTypeFormData   bindContentType = "form-data"
 	bindContentTypeYAML       bindContentType = "yaml"
 	bindContentTypeXML        bindContentType = "xml"
+	bindContentTypeEmiBinary  bindContentType = "emi-binary"
 )
 
 // ginRenderEnvelope writes status/envelope in whatever format the request's
@@ -154,6 +161,8 @@ func detectGinContentType(c *gin.Context) bindContentType {
 		return bindContentTypeYAML
 	case strings.HasPrefix(contentType, "application/xml"), strings.HasPrefix(contentType, "text/xml"):
 		return bindContentTypeXML
+	case strings.HasPrefix(contentType, EmiBinaryContentType):
+		return bindContentTypeEmiBinary
 	default:
 		return bindContentTypeJSON
 	}

@@ -267,6 +267,7 @@ func CEntityVirtualFiles(module *core.Emi, ctx core.MicroGenContext, complexes [
 		chunk, err := CCommonObjectGenerator(entity.Fields, ctx, CCommonObjectContext{
 			RootTypeName:        entity.GetClassName(),
 			RecognizedComplexes: complexes,
+			SkipBinary:          true, // only dtos and action bodies, entities have their own pack form
 		})
 		if err != nil {
 			return nil, err

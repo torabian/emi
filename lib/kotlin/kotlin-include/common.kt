@@ -128,7 +128,7 @@ data class MaybeField<T>(val value: Maybe<T> = Maybe.Absent) {
 // The base class definition for giantDto
 @Serializable
 data class GiantDto(
-    @SerialName("firstName") var firstName: MaybeField<String> = MaybeField(Maybe.Absent)
+    @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) @SerialName("firstName") var firstName: MaybeField<String> = MaybeField(Maybe.Absent)
 ) {
 	fun toJson(pretty: Boolean = false): String {
         val json = Json {

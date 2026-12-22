@@ -105,6 +105,14 @@ class ProductFormStateTest {
         assertEquals("true", state.active.value)
         assertEquals("500", state.specs.weightGrams.value)
         assertTrue(state.sku.value.isNotEmpty())
+
+        // Nullable lists, maps and dtos have to survive the way back through the form.
+        val submitted = state.toDto()
+        assertEquals(decoded.tagsOpt, submitted.tagsOpt)
+        assertEquals(decoded.labelsMetaOpt, submitted.labelsMetaOpt)
+        assertEquals(decoded.galleryOpt, submitted.galleryOpt)
+        assertEquals(decoded.category, submitted.category)
+        assertEquals(decoded.invoiceLines, submitted.invoiceLines)
     }
 
     // A nested object field (specs) gets its own nested ProductDtoFormStateSpecs

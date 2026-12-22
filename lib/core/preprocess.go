@@ -60,6 +60,16 @@ func (m *Emi) Preprocess() error {
 		return err
 	}
 
+	// after templates and interfaces, so what they add is checked together with the field's own
+	if err := m.validateFieldFeatures(); err != nil {
+		return err
+	}
+
+	// before anything copies fields
+	if err := m.applyFieldFeatures(); err != nil {
+		return err
+	}
+
 	dtoByName := make(map[string]*EmiDto, len(m.Dto))
 	for i := range m.Dto {
 		dtoByName[m.Dto[i].Name] = &m.Dto[i]

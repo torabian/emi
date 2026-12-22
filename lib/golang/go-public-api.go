@@ -63,7 +63,7 @@ func GetGolangPublicActions() core.PublicAPIActions {
 					emiLocation = val
 				}
 
-				res, err := GoCommonStructGenerator(emiDto.Fields, ctx, GoCommonStructContext{RootClassName: emiDto.Name, EmiLocation: emiLocation})
+				res, err := GoCommonStructGenerator(emiDto.Fields, ctx, GoCommonStructContext{RootClassName: emiDto.Name, EmiLocation: emiLocation, Binary: true})
 				if err != nil {
 					return "", err
 				}
@@ -188,6 +188,7 @@ func GoModuleFull(module *core.Emi, ctx core.MicroGenContext) ([]core.VirtualFil
 			RecognizedComplexes: complexes,
 			EmiLocation:         f.Emigo,
 			Aliases:             goInterfaceAliases(dto.GetClassName(), module.FindInterfaces(dto.Implements)),
+			Binary:              true,
 		})
 
 		if err != nil {

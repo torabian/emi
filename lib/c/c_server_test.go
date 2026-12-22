@@ -42,6 +42,8 @@ typedef struct httpd_req {
     const char* body;
     size_t body_pos;
     int fd;
+    const char* content_type; /* NULL: no such header */
+    const char* accept;
 } httpd_req_t;
 
 typedef struct httpd_uri {
@@ -92,6 +94,12 @@ static inline esp_err_t httpd_req_get_url_query_str(httpd_req_t* r, char* buf, s
     snprintf(buf, len, "%s", q + 1);
     return ESP_OK;
 }
+static inline esp_err_t httpd_req_get_hdr_value_str(httpd_req_t* r, const char* field, char* buf, size_t len) {
+    const char* v = strcmp(field, "Content-Type") == 0 ? r->content_type : strcmp(field, "Accept") == 0 ? r->accept : NULL;
+    if (!v) return ESP_FAIL;
+    snprintf(buf, len, "%s", v);
+    return ESP_OK;
+}
 static inline int httpd_req_recv(httpd_req_t* r, char* buf, size_t len) {
     size_t left = r->content_len - r->body_pos;
     size_t n = left < len ? left : len;
@@ -105,6 +113,7 @@ static inline int httpd_req_to_sockfd(httpd_req_t* r) { return r->fd; }
 static char fake_status[64];
 static char fake_type[64];
 static char fake_resp[2048];
+static size_t fake_resp_len;
 static inline esp_err_t httpd_resp_set_status(httpd_req_t* r, const char* s) { (void) r; snprintf(fake_status, sizeof(fake_status), "%s", s); return ESP_OK; }
 static inline esp_err_t httpd_resp_set_hdr(httpd_req_t* r, const char* k, const char* v) { (void) r; (void) k; (void) v; return ESP_OK; }
 static inline esp_err_t httpd_resp_set_type(httpd_req_t* r, const char* t) { (void) r; snprintf(fake_type, sizeof(fake_type), "%s", t); return ESP_OK; }
@@ -113,6 +122,7 @@ static inline esp_err_t httpd_resp_send(httpd_req_t* r, const char* b, long len)
     if (len < 0) len = (long) strlen(b);
     memcpy(fake_resp, b, (size_t) len);
     fake_resp[len] = 0;
+    fake_resp_len = (size_t) len;
     return ESP_OK;
 }
 
@@ -158,7 +168,8 @@ const serverHostTestMain = `
 
 /* Dispatches like esp_http_server: first registered handler whose method and
  * uri (through emihttpd_uri_match) fit. */
-static esp_err_t dispatch(httpd_method_t method, const char* uri, const char* body, int fd) {
+static esp_err_t dispatch_full(httpd_method_t method, const char* uri, const char* body, size_t body_len, int fd,
+                               const char* content_type, const char* accept) {
     for (size_t i = 0; i < fake_handler_count; i++) {
         if (fake_handlers[i].method != method) continue;
         if (!emihttpd_uri_match(fake_handlers[i].uri, uri, strlen(uri))) continue;
@@ -167,14 +178,19 @@ static esp_err_t dispatch(httpd_method_t method, const char* uri, const char* bo
         req.method = method;
         snprintf(req.uri, sizeof(req.uri), "%s", uri);
         req.body = body ? body : "";
-        req.content_len = body ? strlen(body) : 0;
+        req.content_len = body ? body_len : 0;
         req.user_ctx = fake_handlers[i].user_ctx;
         req.fd = fd;
+        req.content_type = content_type;
+        req.accept = accept;
         fake_status[0] = fake_type[0] = fake_resp[0] = 0;
         return fake_handlers[i].handler(&req);
     }
     snprintf(fake_status, sizeof(fake_status), "NO ROUTE");
     return ESP_FAIL;
+}
+static esp_err_t dispatch(httpd_method_t method, const char* uri, const char* body, int fd) {
+    return dispatch_full(method, uri, body, body ? strlen(body) : 0, fd, NULL, NULL);
 }
 
 static void ws_frame(httpd_ws_type_t t, const char* text) {
@@ -266,6 +282,19 @@ int main(void) {
 
     dispatch(HTTP_POST, "/api/ot/set-temp/7", "{not json", 0);
     CHECK(strncmp(fake_status, "400", 3) == 0);
+
+    /* the emi binary encoding: target 22.5 (float32, little endian) in, {ok, applied} out as bits + float32 */
+    {
+        const char bin_in[] = {0x00, 0x00, (char) 0xB4, 0x41};
+        dispatch_full(HTTP_POST, "/api/ot/set-temp/7", bin_in, sizeof(bin_in), 0, "application/x-emi-binary", "application/x-emi-binary");
+        CHECK(g_set_point == 22.5f && strcmp(fake_status, "200 OK") == 0);
+        CHECK(strcmp(fake_type, "application/x-emi-binary") == 0);
+        CHECK(fake_resp_len == 5 && memcmp(fake_resp, "\x01\x00\x00\xB4\x41", 5) == 0);
+        dispatch_full(HTTP_POST, "/api/ot/set-temp/7", bin_in, sizeof(bin_in), 0, "application/x-emi-binary", NULL);
+        CHECK(strcmp(fake_type, "application/json") == 0 && strstr(fake_resp, "\"applied\":22.5") != NULL);
+        dispatch_full(HTTP_POST, "/api/ot/set-temp/7", bin_in, 3, 0, "application/x-emi-binary", NULL);
+        CHECK(strncmp(fake_status, "400", 3) == 0);         /* a cut message */
+    }
     dispatch(HTTP_GET, "/api/ot/set-temp/7", NULL, 0);     /* wrong method: not routed */
     CHECK(strcmp(fake_status, "NO ROUTE") == 0);
 

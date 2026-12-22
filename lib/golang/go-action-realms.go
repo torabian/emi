@@ -174,6 +174,7 @@ func GoActionRealms(
 		fields, err := GoCommonStructGenerator(action.GetRequestFields(), ctx, GoCommonStructContext{
 			RootClassName:       realms.ActionName + "Req",
 			RecognizedComplexes: complexes,
+			Binary:              true,
 		})
 
 		if err != nil {
@@ -201,6 +202,7 @@ func GoActionRealms(
 		fields, err := GoCommonStructGenerator(action.GetResponseFields(), ctx, GoCommonStructContext{
 			RootClassName:       outClassName,
 			RecognizedComplexes: complexes,
+			Binary:              true,
 		})
 		if err != nil {
 			return realms, nil, err

@@ -313,7 +313,10 @@ func FetchStaticHelper(fetchctx fetchStaticFunctionContext, ctx core.MicroGenCon
 			qs,
 			ctx,
 			onMessage,
-			overrideUrl
+			overrideUrl,
+			{{ if .binary }}
+			binary,
+			{{ end }}
 		} {{ if .isTypeScript }}
 			: {
 			{{ if .creatorFn }}
@@ -322,7 +325,12 @@ func FetchStaticHelper(fetchctx fetchStaticFunctionContext, ctx core.MicroGenCon
 			|@fetch.qs|,
 			|@fetch.ctx|,
 			|@message.callback|,
-			|@fetch.overrideUrl|,		
+			|@fetch.overrideUrl|,
+			{{ if .binary }}
+			/** Use the emi binary encoding (application/x-emi-binary): the body is sent binary when its class has the
+			 * encoding, and the answer is asked for binary (read with the response class's fromBinary, no envelope). */
+			binary?: boolean,
+			{{ end }}
 		} 
 			{{ end }} = {
 		 	{{ if .creatorFn }}
@@ -332,6 +340,11 @@ func FetchStaticHelper(fetchctx fetchStaticFunctionContext, ctx core.MicroGenCon
 	) => {
 	 	{{ if .creatorFn }}
 		creatorFn = creatorFn || ({{ .creatorFn.CreatorStatement }})
+		{{ end }}
+		{{ if .binary }}
+		if (binary) {
+			init = withEmiBinary(init);
+		}
 		{{ end }}
 		const res = await {{ .fetchctx.NativeFetchFunction }}(
 			{{ if .hasQueryParams }}
@@ -354,6 +367,9 @@ func FetchStaticHelper(fetchctx fetchStaticFunctionContext, ctx core.MicroGenCon
 				{{ end }}
 				onMessage,
 				init?.signal,
+				{{ if .binaryClass }}
+				{{ .binaryClass }},
+				{{ end }}
 			);
 		{{ else }}
 		 	return res
@@ -377,6 +393,14 @@ func FetchStaticHelper(fetchctx fetchStaticFunctionContext, ctx core.MicroGenCon
 			String()
 	}
 
+	// --tags no-binary off: the binary option, and the response class (when it is one) to read a binary answer
+	// with. Whether the class has the encoding is checked at run time (it may be a dto: referenced by name).
+	binary := fetchctx.IsClassicHttpCall && !ctx.HasTag(NoBinary)
+	binaryClass := ""
+	if binary && fetchctx.ResponseClass != "" && !fetchctx.NoClass && !strings.Contains(fetchctx.ResponseClass, "|") {
+		binaryClass = fetchctx.ResponseClass
+	}
+
 	t := template.Must(template.New("fetchstatichelper").Funcs(core.CommonMap).Parse(tmpl))
 	var buf bytes.Buffer
 	if err := t.Execute(&buf, core.H{
@@ -386,6 +410,8 @@ func FetchStaticHelper(fetchctx fetchStaticFunctionContext, ctx core.MicroGenCon
 		"isTypeScript":        isTypeScript,
 		"hasQueryParams":      len(queryParams) > 0,
 		"jsdocReturnsComment": jsdocReturnsComment,
+		"binary":              binary,
+		"binaryClass":         binaryClass,
 	}); err != nil {
 		return nil, err
 	}
@@ -404,6 +430,13 @@ func FetchStaticHelper(fetchctx fetchStaticFunctionContext, ctx core.MicroGenCon
 			},
 		},
 		Tokens: []core.GeneratedScriptToken{},
+	}
+
+	if binary {
+		res.CodeChunkDependensies = append(res.CodeChunkDependensies, core.CodeChunkDependency{
+			Objects:  []string{"withEmiBinary"},
+			Location: getSdkAwareLocation(ctx, INTERNAL_SDK_JS_LOCATION, "emiBinary"),
+		})
 	}
 
 	if isTypeScript {

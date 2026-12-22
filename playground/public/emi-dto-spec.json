@@ -214,10 +214,21 @@
           },
           "type": "object",
           "description": "Tags are key/pair values which might be useful in some languages - such as golang. There you can specifiy extra tags for language."
+        },
+        "features": {
+          "items": {
+            "$ref": "#/definitions/EmiFieldFeature"
+          },
+          "type": "array",
+          "description": "What is special about the value. A name or one name with its parameters. Which names exist depends on the compiler."
         }
       },
       "additionalProperties": false,
       "type": "object"
+    },
+    "EmiFieldFeature": {
+      "type": "string",
+      "description": "No field features are registered in this compiler."
     },
     "EmiFieldMatch": {
       "properties": {

@@ -101,6 +101,7 @@ func GoInterfaceGenerate(iface *core.EmiInterface, ctx core.MicroGenContext, goc
 
 	// The nested types of object/array fields belong to the interface: declared once here,
 	// aliased by every implementer's own nested type (see goInterfaceAliases).
+	var featureDeps []core.CodeChunkDependency
 	for _, f := range iface.Fields {
 		if f == nil || !isNestedClassField(f) {
 			continue
@@ -109,13 +110,19 @@ func GoInterfaceGenerate(iface *core.EmiInterface, ctx core.MicroGenContext, goc
 		for _, st := range goRenderStructs(f.Fields, core.ToUpper(f.Name), fieldClass, f.Name, fieldClass, ctx, goctx) {
 			writeGoStructTree(&buf, st)
 		}
+		code, deps, err := appendGoDtoFeatures(GoDtoFeatureInput{ClassName: fieldClass, Fields: f.Fields, Context: goctx, Emigo: GetCommonFlags(ctx).Emigo})
+		if err != nil {
+			return nil, err
+		}
+		buf.WriteString(code)
+		featureDeps = append(featureDeps, deps...)
 	}
 
 	chunk := &core.CodeChunkCompiled{
 		ActualScript:          buf.Bytes(),
 		SuggestedFileName:     name,
 		SuggestedExtension:    ".go",
-		CodeChunkDependensies: goInterfaceDependencies(goInterfaceTypedFields(iface), name, goctx, buf.String()),
+		CodeChunkDependensies: append(goInterfaceDependencies(goInterfaceTypedFields(iface), name, goctx, buf.String()), featureDeps...),
 	}
 	return chunk, nil
 }

@@ -6,6 +6,6 @@ import kotlinx.serialization.json.*
   // The base class definition for categoryDto
 @Serializable
 data class CategoryDto (
-		@SerialName("uniqueId")  val uniqueId: MaybeField<String>  = MaybeField(Maybe.Absent),
+		@SerialName("uniqueId")  @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER)  val uniqueId: MaybeField<String>  = MaybeField(Maybe.Absent),
 		@SerialName("name")  val name: String  = "",
 )

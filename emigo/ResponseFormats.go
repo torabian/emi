@@ -33,6 +33,9 @@ const (
 	responseFormatTOML responseFormat = "toml"
 	responseFormatCSV  responseFormat = "csv"
 	responseFormatXML  responseFormat = "xml"
+	// responseFormatEmiBinary: the emi binary encoding (EmiBinary.go). A payload which has none (an error
+	// envelope, a dto with a string) makes marshalResponse fail, and every caller falls back to json then.
+	responseFormatEmiBinary responseFormat = "emi-binary"
 )
 
 // contentType is the Content-Type header value that pairs with f.
@@ -46,6 +49,8 @@ func (f responseFormat) contentType() string {
 		return "text/csv"
 	case responseFormatXML:
 		return "application/xml"
+	case responseFormatEmiBinary:
+		return EmiBinaryContentType
 	default:
 		return "application/json"
 	}
@@ -76,6 +81,8 @@ func detectAcceptFormat(accept string) responseFormat {
 			return responseFormatCSV
 		case "application/xml", "text/xml", "xml":
 			return responseFormatXML
+		case EmiBinaryContentType:
+			return responseFormatEmiBinary
 		case "application/json":
 			return responseFormatJSON
 		}
@@ -98,6 +105,11 @@ func marshalResponse(f responseFormat, payload any) ([]byte, error) {
 		return marshalCSV(payload)
 	case responseFormatXML:
 		return marshalXML(payload)
+	case responseFormatEmiBinary:
+		if m, ok := payload.(EmiBinaryMarshaler); ok {
+			return m.MarshalEmiBinary()
+		}
+		return nil, ErrEmiBinaryUnsupported
 	default:
 		return json.Marshal(payload)
 	}

@@ -77,11 +77,13 @@ object {{ .realms.ActionName }} {
 	// Falls back to the app-wide ClientContext.Default when this object's own
 	// .context hasn't been set - same fallback every classic *Client.compute() uses
 	// (see kotlin-action-render.go).
-	private fun webSocketBaseUrl(effectiveContext: ClientContext): String {
+	// OkHttp's HttpUrl only knows http and https (toHttpUrl throws for ws / wss), so the url is built
+	// on an http(s) base and given its websocket scheme at the end: a ws / wss base is accepted too.
+	private fun httpBaseUrl(effectiveContext: ClientContext): String {
 		val base = effectiveContext.baseUrl
 		return when {
-			base.startsWith("https://") -> "wss://" + base.removePrefix("https://")
-			base.startsWith("http://") -> "ws://" + base.removePrefix("http://")
+			base.startsWith("wss://") -> "https://" + base.removePrefix("wss://")
+			base.startsWith("ws://") -> "http://" + base.removePrefix("ws://")
 			else -> base
 		}
 	}
@@ -102,10 +104,11 @@ object {{ .realms.ActionName }} {
 		val meta = {{ .realms.ActionName }}Meta()
 		val effectiveContext = clientContext ?: context ?: ClientContext.Default
 
-		val baseUrl = webSocketBaseUrl(effectiveContext).toHttpUrl()
+		val baseUrl = httpBaseUrl(effectiveContext).toHttpUrl()
 		val urlBuilder = baseUrl.newBuilder().encodedPath(meta.url)
 		query.forEach { (k, v) -> urlBuilder.addQueryParameter(k, v) }
-		var url = urlBuilder.build().toString()
+		// http -> ws, https -> wss
+		var url = urlBuilder.build().toString().replaceFirst("http", "ws")
 
 		{{ if .realms.PathParameter }}
 		url = {{ .realms.ActionName }}PathParameterApply(path, url)

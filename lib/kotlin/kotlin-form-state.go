@@ -149,7 +149,9 @@ func formStateConversion(field *core.EmiField, computedType, stateAccessor, dtoA
 			"if (%s.isEmpty()) MaybeField<%s>(Maybe.Absent) else runCatching { MaybeField(Maybe.Value(Json.decodeFromString<%s>(%s))) }.getOrElse { MaybeField<%s>(Maybe.Absent) }",
 			stateAccessor, bareType, bareType, stateAccessor, bareType,
 		)
-		return toDto, fmt.Sprintf("%s.toDisplayString()", dtoAccessor)
+		// The text has to be what toDto() parses back, so encode the typed value as json:
+		// its toString() is not json, and the field would silently turn Absent.
+		return toDto, fmt.Sprintf(`when (val v = %s.value) { is Maybe.Value -> Json.encodeToString(v.v); else -> "" }`, dtoAccessor)
 	}
 
 	// Not every non-nullable structured type has a synthesizable safe default (e.g. a

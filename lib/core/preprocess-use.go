@@ -117,7 +117,7 @@ func applyFieldTemplate(field *EmiField, ctx string, templates []EmiFieldTemplat
 	src := reflect.ValueOf(&base).Elem()
 	for i := 0; i < dst.NumField(); i++ {
 		switch dst.Type().Field(i).Name {
-		case "Name", "Use", "Description", "Descriptions", "Label", "Labels":
+		case "Name", "Use", "Features", "Description", "Descriptions", "Label", "Labels":
 			// Each plain string travels with its locale map, see below.
 			continue
 		}
@@ -140,6 +140,7 @@ func applyFieldTemplate(field *EmiField, ctx string, templates []EmiFieldTemplat
 	if field.Label == "" && len(field.Labels) == 0 {
 		field.Label, field.Labels = base.Label, base.Labels
 	}
+	field.addFeatures(base.Features)
 	field.Use = ""
 	return nil
 }

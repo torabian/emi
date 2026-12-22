@@ -217,13 +217,32 @@ static inline int {{ $fn }}_serve(emihttpd_req_t* req, void* ctx) {
 {{- end }}
 {{- if .hasBody }}
     {{ .requestType }}* body = NULL;
+#ifdef {{ .requestType }}_EMI_BINARY
+    /* a binary body is read into the stack: no allocation for it (only for its strings, if it has some) */
+    {{ .requestType }} body_bin;
+#endif
     {
         char* raw = NULL;
-        int br = emihttpd_req_body(req, &raw);
+        size_t raw_len = 0;
+        int br = emihttpd_req_body_n(req, &raw, &raw_len);
         if (br != 0) {
             rc = emihttpd_reply_error(req, br == -1 ? 413 : 400, br == -1 ? "body too large" : "cannot read body");
             goto done;
         }
+#ifdef {{ .requestType }}_EMI_BINARY
+        if (emihttpd_req_is_binary(req)) {
+            {{ .requestType }}_init(&body_bin);
+            if ({{ .requestType }}_from_binary(&body_bin, (const uint8_t*) raw, raw_len) == raw_len) body = &body_bin;
+            free(raw);
+            if (!body) {
+                {{ .requestType }}_free_fields(&body_bin);
+                rc = emihttpd_reply_error(req, 400, "invalid binary body");
+                goto done;
+            }
+            call.body = body;
+            goto body_ready;
+        }
+#endif
         if (raw[0] == '\0') {
             body = {{ .requestType }}_new();
         } else {
@@ -238,6 +257,9 @@ static inline int {{ $fn }}_serve(emihttpd_req_t* req, void* ctx) {
         }
     }
     call.body = body;
+#ifdef {{ .requestType }}_EMI_BINARY
+body_ready:
+#endif
 {{- end }}
 
     {
@@ -299,6 +321,24 @@ static inline int {{ $fn }}_serve(emihttpd_req_t* req, void* ctx) {
             rc = (status >= 400) ? emihttpd_reply_error(req, status, emihttpd_take_error_for(status)) : emihttpd_reply_json(req, 204, NULL);
 {{- end }}
         } else {
+#ifdef {{ .responseType }}_EMI_BINARY
+          if (emihttpd_req_wants_binary(req)) {
+            /* the binary answer is the bare struct, no envelope: the client asked for exactly this type */
+#ifdef {{ .responseType }}_EMI_BINARY_MAX
+            uint8_t bin[{{ .responseType }}_EMI_BINARY_MAX];
+            size_t n = {{ .responseType }}_to_binary(res, bin, sizeof(bin));
+#else
+            size_t cap = {{ .responseType }}_binary_size(res);
+            uint8_t* bin = (uint8_t*) malloc(cap);
+            size_t n = bin ? {{ .responseType }}_to_binary(res, bin, cap) : 0;
+#endif
+            rc = n ? emihttpd_reply_binary(req, status ? status : 200, bin, n) : emihttpd_reply_error(req, 500, "cannot encode the answer");
+#ifndef {{ .responseType }}_EMI_BINARY_MAX
+            free(bin);
+#endif
+          } else
+#endif
+          {
             cJSON* out = {{ .responseType }}_to_json(res);
 {{- if .envelope }}
             cJSON* root = cJSON_CreateObject();
@@ -313,6 +353,7 @@ static inline int {{ $fn }}_serve(emihttpd_req_t* req, void* ctx) {
             cJSON_Delete(out);
             rc = text ? emihttpd_reply_json(req, status ? status : 200, text) : emihttpd_reply_error(req, 500, "cannot serialize response");
             free(text);
+          }
             {{ .responseType }}_free(res);
         }
 {{- else }}
@@ -327,7 +368,12 @@ static inline int {{ $fn }}_serve(emihttpd_req_t* req, void* ctx) {
     }
 {{ if .hasBody }}
 done:
+#ifdef {{ .requestType }}_EMI_BINARY
+    if (body == &body_bin) {{ .requestType }}_free_fields(&body_bin);
+    else {{ .requestType }}_free(body);
+#else
     {{ .requestType }}_free(body);
+#endif
 {{- end }}
 {{- if .realms.PathParameter }}
     {{ $A }}PathParameters_free_fields(&path);

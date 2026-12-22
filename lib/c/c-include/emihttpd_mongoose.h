@@ -388,13 +388,17 @@ static inline char* emihttpd_req_query(emihttpd_req_t* req) {
     return qs;
 }
 
-/* 0 on success (an empty body gives an empty string), -1 when above EMIHTTPD_MAX_BODY, -2 out of memory. */
-static inline int emihttpd_req_body(emihttpd_req_t* req, char** out) {
+/* 0 on success (an empty body gives an empty string), -1 when above EMIHTTPD_MAX_BODY, -2 out of memory. The body is
+ * nul terminated and *len (when len is not NULL) its length: a binary body can hold nul bytes. */
+static inline int emihttpd_req_body_n(emihttpd_req_t* req, char** out, size_t* len) {
     *out = NULL;
+    if (len) *len = 0;
 #ifdef EMIHTTPD_TEXT
     if (req->text) {
-        if (strlen(req->text->body) > EMIHTTPD_MAX_BODY) return -1;
+        size_t n = strlen(req->text->body);
+        if (n > EMIHTTPD_MAX_BODY) return -1;
         *out = strdup(req->text->body);
+        if (len) *len = n;
         return *out ? 0 : -2;
     }
 #endif
@@ -404,7 +408,38 @@ static inline int emihttpd_req_body(emihttpd_req_t* req, char** out) {
     if (req->hm->body.len > 0) memcpy(buf, req->hm->body.buf, req->hm->body.len);
     buf[req->hm->body.len] = '\0';
     *out = buf;
+    if (len) *len = req->hm->body.len;
     return 0;
+}
+
+static inline int emihttpd_req_body(emihttpd_req_t* req, char** out) {
+    return emihttpd_req_body_n(req, out, NULL);
+}
+
+/* true when the header `name` of the request contains `needle` (a text request has no headers). */
+static inline bool emihttpd_req_header_has(emihttpd_req_t* req, const char* name, const char* needle) {
+#ifdef EMIHTTPD_TEXT
+    if (req->text) return false;
+#endif
+    struct mg_str* v = mg_http_get_header(req->hm, name);
+    size_t n = strlen(needle);
+    if (!v || v->len < n) return false;
+    for (size_t i = 0; i + n <= v->len; i++) {
+        if (memcmp(v->buf + i, needle, n) == 0) return true;
+    }
+    return false;
+}
+
+/* ---- port: the emi binary encoding (application/x-emi-binary) ------------------------------------- */
+
+/* The body of the request is in the emi binary encoding (its Content-Type says so). */
+static inline bool emihttpd_req_is_binary(emihttpd_req_t* req) {
+    return emihttpd_req_header_has(req, "Content-Type", "application/x-emi-binary");
+}
+
+/* The client asks for the answer in the emi binary encoding (its Accept names it). */
+static inline bool emihttpd_req_wants_binary(emihttpd_req_t* req) {
+    return emihttpd_req_header_has(req, "Accept", "application/x-emi-binary");
 }
 
 /* ---- port: answering ------------------------------------------------------------------------ */
@@ -427,6 +462,18 @@ static inline int emihttpd_reply_error(emihttpd_req_t* req, int status, const ch
     }
 #endif
     mg_http_reply(req->c, status, EMIHTTPD_CORS_HEADERS "Content-Type: application/json\r\n", "{\"error\":\"%s\"}", msg ? msg : "");
+    return 0;
+}
+
+/* Sends len bytes of the emi binary encoding (application/x-emi-binary) with the given status. */
+static inline int emihttpd_reply_binary(emihttpd_req_t* req, int status, const uint8_t* data, size_t len) {
+#ifdef EMIHTTPD_TEXT
+    if (req->text) return emitext_reply(req->text, 406, "{\"error\":\"no binary answer on the text transport\"}");
+#endif
+    mg_printf(req->c, "HTTP/1.1 %s\r\n" EMIHTTPD_CORS_HEADERS "Content-Type: application/x-emi-binary\r\nContent-Length: %lu\r\n\r\n",
+              emihttpd_status_line(status), (unsigned long) len);
+    if (len) mg_send(req->c, data, len);
+    req->c->is_resp = 0; /* the answer is complete (as mg_http_reply does): the connection takes the next request */
     return 0;
 }
 
