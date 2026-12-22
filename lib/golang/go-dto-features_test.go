@@ -40,3 +40,29 @@ func TestRegisteredFeatureAppendsCode(t *testing.T) {
 		t.Error("a feature without an implementation must fail the generation")
 	}
 }
+
+// Two features which hook into parsing share one UnmarshalJSON.
+func TestAfterParseIsJoined(t *testing.T) {
+	saved := goDtoFeatures
+	defer func() { goDtoFeatures = saved }()
+
+	for _, name := range []string{"testFirst", "testSecond"} {
+		RegisterFieldFeatures(func(in GoDtoFeatureInput) (GoDtoFeatureOutput, error) {
+			return GoDtoFeatureOutput{AfterParse: []GoStructCode{{Struct: in.ClassName, Code: "// " + name + "\n"}}}, nil
+		}, core.FieldFeatureDef{Name: name})
+	}
+	out, err := GoCommonStructGenerator([]*core.EmiField{{Name: "a", Type: core.FieldTypeString, Features: []core.EmiFieldFeature{{Name: "testFirst"}, {Name: "testSecond"}}}},
+		core.MicroGenContext{}, GoCommonStructContext{RootClassName: "X"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(out.MainClass.ActualScript)
+	if strings.Count(script, "func (x *X) UnmarshalJSON") != 1 || strings.Count(script, "func (x *X) UnmarshalYAML") != 1 {
+		t.Fatalf("want one parse method each:\n%s", script)
+	}
+	for _, want := range []string{"// testFirst", "// testSecond"} {
+		if strings.Count(script, want) != 2 {
+			t.Errorf("%s is not in both:\n%s", want, script)
+		}
+	}
+}

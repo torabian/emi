@@ -20,6 +20,12 @@ type FieldFeatureDef struct {
 	Params      []FieldFeatureParam
 	// Check refuses a use on a field it makes no sense on, optional.
 	Check func(field *EmiField, feature EmiFieldFeature) error
+	// Preprocess, when set, may change a field using the feature before anything is
+	// generated, to add a tag for example. It sees the features templates and interfaces
+	// gave the field, affects every target language, and has to be safe to run twice. A
+	// map or slice of the field may be shared with other fields: replace it, never write
+	// into it.
+	Preprocess func(field *EmiField, feature EmiFieldFeature) error
 }
 
 type FieldFeatureParam struct {
@@ -178,22 +184,34 @@ func CollectFieldFeatures(fields []*EmiField) []string {
 	return slices.Compact(out)
 }
 
-// addFeatures adds the features the field does not list yet, the field's own parameters
-// winning. Features only ever add up, so overriding a template or an interface field can
-// not silently lose one.
-func (x *EmiField) addFeatures(features []EmiFieldFeature) {
-	for _, feature := range features {
+// addFeatures puts the inherited features the field does not list itself before its own, so
+// the order is the template's or interface's first and then what the field adds. A feature
+// the field lists stays where the field has it, with the field's parameters. Features only
+// ever add up, so overriding a template or an interface field can not silently lose one.
+func (x *EmiField) addFeatures(inherited []EmiFieldFeature) {
+	var missing []EmiFieldFeature
+	for _, feature := range inherited {
 		if !x.HasFeature(feature.Name) {
-			// a new slice: x.Features may be shared with a shallow clone of the field
-			x.Features = append(slices.Clone(x.Features), feature)
+			missing = append(missing, feature)
 		}
+	}
+	if len(missing) > 0 {
+		// a new slice: x.Features may be shared with a shallow clone of the field
+		x.Features = append(missing, x.Features...)
 	}
 }
 
 // validateFieldFeatures refuses an unknown feature or parameter anywhere in the module: a
 // typo must not leave a field looking protected when it is not.
 func (m *Emi) validateFieldFeatures() error {
-	return walkFieldFeatures(reflect.ValueOf(m))
+	return walkFieldFeatures(reflect.ValueOf(m), func(field *EmiField) error {
+		for _, feature := range field.Features {
+			if err := checkFieldFeature(field, feature); err != nil {
+				return fmt.Errorf("field %q: %w", field.Name, err)
+			}
+		}
+		return nil
+	})
 }
 
 func checkFieldFeature(field *EmiField, feature EmiFieldFeature) error {
@@ -245,33 +263,47 @@ func checkFieldFeature(field *EmiField, feature EmiFieldFeature) error {
 	return nil
 }
 
-func walkFieldFeatures(v reflect.Value) error {
+func walkFieldFeatures(v reflect.Value, visit func(*EmiField) error) error {
 	switch v.Kind() {
 	case reflect.Pointer, reflect.Interface:
 		if !v.IsNil() {
-			return walkFieldFeatures(v.Elem())
+			return walkFieldFeatures(v.Elem(), visit)
 		}
 	case reflect.Slice, reflect.Array:
 		for i := 0; i < v.Len(); i++ {
-			if err := walkFieldFeatures(v.Index(i)); err != nil {
+			if err := walkFieldFeatures(v.Index(i), visit); err != nil {
 				return err
 			}
 		}
 	case reflect.Struct:
-		if field, ok := v.Interface().(EmiField); ok {
-			for _, feature := range field.Features {
-				if err := checkFieldFeature(&field, feature); err != nil {
-					return fmt.Errorf("field %q: %w", field.Name, err)
-				}
+		if v.Type() == reflect.TypeOf(EmiField{}) && v.CanAddr() {
+			if err := visit(v.Addr().Interface().(*EmiField)); err != nil {
+				return err
 			}
 		}
 		for i := 0; i < v.NumField(); i++ {
 			if v.Type().Field(i).IsExported() {
-				if err := walkFieldFeatures(v.Field(i)); err != nil {
+				if err := walkFieldFeatures(v.Field(i), visit); err != nil {
 					return err
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// applyFieldFeatures lets the features change the fields which use them.
+func (m *Emi) applyFieldFeatures() error {
+	return walkFieldFeatures(reflect.ValueOf(m), func(field *EmiField) error {
+		for _, feature := range field.Features {
+			def := findFieldFeatureDef(feature.Name)
+			if def == nil || def.Preprocess == nil {
+				continue
+			}
+			if err := def.Preprocess(field, feature); err != nil {
+				return fmt.Errorf("field %q: %w", field.Name, err)
+			}
+		}
+		return nil
+	})
 }

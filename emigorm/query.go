@@ -1,6 +1,7 @@
 package emigorm
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strconv"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/h22rana/jsonlogic2sql"
 	"gorm.io/gorm"
+	"gorm.io/gorm/schema"
 )
 
 // registerQueryOperators adds the custom operators emi's Browse filter understands on
@@ -103,7 +105,58 @@ func ApplyQueryScope(tx *gorm.DB, scope string, scopeArgs ...interface{}) *gorm.
 	return tx.Where(scope, scopeArgs...)
 }
 
-// ApplyQuerySort applies sort via Order() - e.g. "created_at desc".
+// ErrInvalidSort is what a query sorted by something else than its columns fails with.
+var ErrInvalidSort = errors.New("invalid sort: only column names, with asc or desc")
+
+var sortTermPattern = regexp.MustCompile(`(?i)^\s*(?:([a-z_][a-z0-9_]*)\.)?([a-z_][a-z0-9_]*)(?:\s+(?:asc|desc))?(?:\s+nulls\s+(?:first|last))?\s*$`)
+
+func checkSort(tx *gorm.DB, sort string) error {
+	var model *schema.Schema
+	if tx.Statement.Model != nil {
+		stmt := &gorm.Statement{DB: tx}
+		if err := stmt.Parse(tx.Statement.Model); err != nil {
+			return err
+		}
+		model = stmt.Schema
+	}
+
+	for _, term := range strings.Split(sort, ",") {
+		parts := sortTermPattern.FindStringSubmatch(term)
+		if parts == nil {
+			return ErrInvalidSort
+		}
+		if model == nil {
+			continue
+		}
+		table, column := parts[1], parts[2]
+		if table != "" && !strings.EqualFold(table, model.Table) {
+			return ErrInvalidSort
+		}
+		if !isSortableColumn(model, column) {
+			return ErrInvalidSort
+		}
+	}
+	return nil
+}
+
+// isSortableColumn: unquoted names are case-insensitive in sql, so they are here too.
+func isSortableColumn(model *schema.Schema, column string) bool {
+	for _, field := range model.Fields {
+		if field.DBName != "" && strings.EqualFold(field.DBName, column) {
+			// the id is hidden from json too, but it is no secret and lists sort by it
+			return field.PrimaryKey || field.Tag.Get("json") != "-"
+		}
+	}
+	return false
+}
+
+// ApplyQuerySort applies sort via Order() - e.g. "created_at desc, id".
+//
+// sort comes from the request and ORDER BY is raw sql, so only column names are let through,
+// each with an optional "asc" / "desc" and "nulls first" / "nulls last". Anything else (a
+// function, a CASE, a sub query) fails the query with ErrInvalidSort: an ORDER BY which runs
+// an expression lets the caller read any table through the order of the rows. When tx has a
+// Model the names must also be columns of it, and not ones hidden from json (json:"-"), the primary key aside.
 //
 // Cursor-based paging (ApplyQueryCursor/BuildQueryCursor below) is
 // unconditionally keyed on the row's internal auto-increment id ("id > n"),
@@ -119,6 +172,12 @@ func ApplyQueryScope(tx *gorm.DB, scope string, scopeArgs ...interface{}) *gorm.
 func ApplyQuerySort(tx *gorm.DB, sort string) *gorm.DB {
 	if sort == "" {
 		return tx.Order("id asc")
+	}
+	if err := checkSort(tx, sort); err != nil {
+		// Order first: it gives a new chain, so the error does not stay on the caller's tx.
+		refused := tx.Order("id asc")
+		_ = refused.AddError(err)
+		return refused
 	}
 	return tx.Order(sort)
 }

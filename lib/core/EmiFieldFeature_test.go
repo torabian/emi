@@ -1,6 +1,7 @@
 package core
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -136,5 +137,52 @@ dtos:
 	}
 	if err == nil || !strings.Contains(err.Error(), "card.cvv") {
 		t.Fatalf("got %v", err)
+	}
+}
+
+// A feature can change fields before generation, also ones which got it from a template,
+// without the change leaking into the template.
+func TestFeaturePreprocess(t *testing.T) {
+	saved := fieldFeatureDefs
+	defer func() { fieldFeatureDefs = saved }()
+	RegisterFieldFeature(FieldFeatureDef{Name: "tagged", Preprocess: func(f *EmiField, _ EmiFieldFeature) error {
+		f.Tags = map[string]string{"validate": "x"}
+		return nil
+	}})
+
+	m, err := StringToEmi("name: m\ntemplates:\n  fields:\n    - name: base\n      type: string\n      features: [tagged]\ndtos:\n  - name: a\n    fields:\n      - name: inherited\n        use: base\n      - name: nested\n        type: object\n        fields:\n          - name: inner\n            type: string\n            features: [tagged]\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.Preprocess(); err != nil {
+		t.Fatal(err)
+	}
+	fields := m.Dto[0].Fields
+	for _, f := range []*EmiField{fields[0], fields[1].Fields[0]} {
+		if f.Tags["validate"] != "x" {
+			t.Errorf("%s was not changed: %v", f.Name, f.Tags)
+		}
+	}
+}
+
+// Inherited features come first; one the field lists stays where the field has it.
+func TestFieldFeatureOrder(t *testing.T) {
+	f := func(names ...string) (out []EmiFieldFeature) {
+		for _, n := range names {
+			out = append(out, EmiFieldFeature{Name: n})
+		}
+		return out
+	}
+	for _, c := range []struct{ own, inherited, want []EmiFieldFeature }{
+		{f("c"), f("a", "b"), f("a", "b", "c")},
+		{f("c", "a"), f("a"), f("c", "a")},
+		{nil, f("a", "b"), f("a", "b")},
+		{f("a"), nil, f("a")},
+	} {
+		field := &EmiField{Features: c.own}
+		field.addFeatures(c.inherited)
+		if !reflect.DeepEqual(field.Features, c.want) {
+			t.Errorf("got %v, want %v", field.Features, c.want)
+		}
 	}
 }

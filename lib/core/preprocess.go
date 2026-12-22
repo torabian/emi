@@ -56,11 +56,17 @@ func (m *Emi) Preprocess() error {
 		return err
 	}
 
+	if err := m.resolveInterfaces(); err != nil {
+		return err
+	}
+
+	// after templates and interfaces, so what they add is checked together with the field's own
 	if err := m.validateFieldFeatures(); err != nil {
 		return err
 	}
 
-	if err := m.resolveInterfaces(); err != nil {
+	// before anything copies fields
+	if err := m.applyFieldFeatures(); err != nil {
 		return err
 	}
 
