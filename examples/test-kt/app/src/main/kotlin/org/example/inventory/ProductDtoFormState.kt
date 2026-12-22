@@ -93,16 +93,16 @@ class ProductDtoFormState {
 		status.value = dto.status.toString()
 		statusOpt.value = dto.statusOpt.toDisplayString()
 		tags.value = Json.encodeToString(dto.tags)
-		tagsOpt.value = dto.tagsOpt.toDisplayString()
+		tagsOpt.value = when (val v = dto.tagsOpt.value) { is Maybe.Value -> Json.encodeToString(v.v); else -> "" }
 		labelsMeta.value = Json.encodeToString(dto.labelsMeta)
-		labelsMetaOpt.value = dto.labelsMetaOpt.toDisplayString()
+		labelsMetaOpt.value = when (val v = dto.labelsMetaOpt.value) { is Maybe.Value -> Json.encodeToString(v.v); else -> "" }
 		gallery.value = Json.encodeToString(dto.gallery)
-		galleryOpt.value = dto.galleryOpt.toDisplayString()
+		galleryOpt.value = when (val v = dto.galleryOpt.value) { is Maybe.Value -> Json.encodeToString(v.v); else -> "" }
 		specs.fromDto(dto.specs)
 		price.value = Json.encodeToString(dto.price)
 		misc.value = dto.misc.toString()
-		category.value = dto.category.toDisplayString()
-		invoiceLines.value = dto.invoiceLines.toDisplayString()
+		category.value = when (val v = dto.category.value) { is Maybe.Value -> Json.encodeToString(v.v); else -> "" }
+		invoiceLines.value = when (val v = dto.invoiceLines.value) { is Maybe.Value -> Json.encodeToString(v.v); else -> "" }
 	}
 }
 class ProductDtoFormStateSpecs {

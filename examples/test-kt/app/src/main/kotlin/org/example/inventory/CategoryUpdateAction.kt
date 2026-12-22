@@ -58,17 +58,21 @@ object CategoryUpdateActionClient {
 		path: CategoryUpdateActionPathParameter,
 		query: Map<String, String> = emptyMap(),
 		headers: Map<String, String> = emptyMap()
-		, body: CategoryOptionalDto? = null
+		, body: CategoryOptionalDto? = null,
+		// for this call only: another device or account, without touching the context every other caller shares
+		clientContext: ClientContext? = null
 	): CategoryUpdateActionResponse =
         withContext(Dispatchers.IO) {
             val meta = CategoryUpdateActionMeta()
             // Falls back to the app-wide ClientContext.Default when this client's own
             // .context hasn't been set - see ClientContext's doc comment (common.kt)
             // and the "Client context & authentication" Kotlin doc page.
-            val effectiveContext = context ?: ClientContext.Default
+            val effectiveContext = clientContext ?: context ?: ClientContext.Default
             var url = buildUrl(effectiveContext.baseUrl, meta.url, query)
             	url = CategoryUpdateActionPathParameterApply(path, url)
-            val body0 = body?.let { Json.encodeToString(it).toRequestBody(jsonType) }
+            // OkHttp refuses a POST / PUT / PATCH with no body at all: an action which sends nothing sends an empty one.
+            val emptyBody: RequestBody? = if (meta.method.uppercase() in listOf("POST", "PUT", "PATCH")) "".toRequestBody(jsonType) else null
+            val body0: RequestBody? = body?.let { Json.encodeToString(it).toRequestBody(jsonType) } ?: emptyBody
             // Merges defaultHeaders under the explicit headers argument, then runs
             // ClientContext.onRequest if set (e.g. injecting a fresh auth token).
             val resolved = effectiveContext.resolve(url, headers)
@@ -82,10 +86,15 @@ object CategoryUpdateActionClient {
                 .method(meta.method.uppercase(), body0)
                 .addHeader("Accept", "application/json")
             resolved.headers.forEach { (k, v) -> requestBuilder.addHeader(k, v) }
-            client.newCall(requestBuilder.build()).execute().use { resp ->
+            (effectiveContext.httpClient ?: client).newCall(requestBuilder.build()).execute().use { resp ->
                 val rawBody = resp.body?.string()
                 val parsedPayload: GResponse<CategoryDto>? = rawBody?.let {
-                    if (it.isEmpty()) null else Json.decodeFromString<GResponse<CategoryDto>>(it)
+                    when {
+                        it.isEmpty() -> null
+                        resp.isSuccessful -> emikot.EmiResponseJson.decodeFromString<GResponse<CategoryDto>>(it)
+                        // an error may not have the shape of the answer: statusCode and rawBody still say what happened
+                        else -> runCatching { emikot.EmiResponseJson.decodeFromString<GResponse<CategoryDto>>(it) }.getOrNull()
+                    }
                 }
                 CategoryUpdateActionResponse(
                     statusCode = resp.code,

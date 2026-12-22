@@ -5,7 +5,6 @@ import emikot.MaybeField
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
 import org.example.billing.InvoiceLineDto
 import org.example.money.Money
 import kotlin.test.Test
@@ -84,24 +83,20 @@ class ProductDataTypesTest {
         assertEquals(original.price, decoded.price)               // complex (Money)
     }
 
-    // Nullable primitive fields round-trip their content the same way established last
-    // session for MaybeField<String> - MaybeFieldSerializer.deserialize (common.kt)
-    // decodes a present value into a raw JsonElement, so the content is unwrapped via
-    // JsonPrimitive.content rather than a direct equality check.
+    // Nullable primitive fields decode to their real types, not to raw json elements.
     @Test
     fun `nullable primitive fields round trip their content`() {
-        val decoded = json.decodeFromString<ProductDto>(json.encodeToString(sampleProduct()))
+        val original = sampleProduct()
+        val decoded = json.decodeFromString<ProductDto>(json.encodeToString(original))
 
-        fun <T> content(field: MaybeField<T>): String = ((field.value as Maybe.Value<*>).v as JsonPrimitive).content
-
-        assertEquals("WID-1", content(decoded.sku))
-        assertEquals("true", content(decoded.featured))
-        assertEquals("11", content(decoded.viewCountOpt))
-        assertEquals("13", content(decoded.smallCountOpt))
-        assertEquals("15", content(decoded.bigCountOpt))
-        assertEquals("1.75", content(decoded.ratio32Opt))
-        assertEquals("2.75", content(decoded.ratio64Opt))
-        assertEquals("discontinued", content(decoded.statusOpt))  // enum? resolves like string?
+        assertEquals(original.sku, decoded.sku)
+        assertEquals(original.featured, decoded.featured)
+        assertEquals(original.viewCountOpt, decoded.viewCountOpt)
+        assertEquals(original.smallCountOpt, decoded.smallCountOpt)
+        assertEquals(original.bigCountOpt, decoded.bigCountOpt)
+        assertEquals(original.ratio32Opt, decoded.ratio32Opt)
+        assertEquals(original.ratio64Opt, decoded.ratio64Opt)
+        assertEquals(original.statusOpt, decoded.statusOpt)  // enum? resolves like string?
     }
 
     // Every nullable field on a fresh (all-defaults) ProductDto is Absent - proves the

@@ -7,6 +7,13 @@ import (
 	"github.com/torabian/emi/lib/core"
 )
 
+const kotlinAbsentValue = "MaybeField(Maybe.Absent)"
+
+// An absent MaybeField must never reach its serializer: kotlinx has written `"key":` by then, and the
+// serializer writes nothing, which leaves invalid json. Callers with `encodeDefaults = true` would
+// otherwise encode the default, so such a property opts out of it.
+const kotlinNeverEncodeDefault = " @OptIn(ExperimentalSerializationApi::class) @EncodeDefault(EncodeDefault.Mode.NEVER) "
+
 type renderedField struct {
 	Name         string
 	Type         string
@@ -51,6 +58,10 @@ func (x fieldVariable) Compile() string {
 		// all, for which there's no one meaningful serializer to register - see
 		// AnySerializer's own doc comment.
 		otherFlags += " @Serializable(with = emikot.AnySerializer::class) "
+	}
+
+	if x.DefaultValue == kotlinAbsentValue {
+		otherFlags += kotlinNeverEncodeDefault
 	}
 
 	defaultStatement := ""

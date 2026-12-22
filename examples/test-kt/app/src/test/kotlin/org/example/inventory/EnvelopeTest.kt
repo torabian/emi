@@ -4,7 +4,6 @@ import emikot.GResponse
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
 import emikot.Maybe
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,7 +20,7 @@ class EnvelopeTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun content(field: emikot.MaybeField<*>): String =
-        ((field.value as Maybe.Value<*>).v as JsonPrimitive).content
+        (field.value as Maybe.Value<*>).v.toString()
 
     @Test
     fun `decodes every top-level and data field`() {

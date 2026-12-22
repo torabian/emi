@@ -1,7 +1,6 @@
 package org.example.sdkgen
 
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.decodeFromString
 import unknownpackage.AddressDto
@@ -32,13 +31,7 @@ class SdkgenTest {
 
     private val json = Json { encodeDefaults = true }
 
-    // AddressDto has no relation/enum fields, so it's a clean round trip for its plain
-    // scalars. The MaybeField<String> field (postcode) round-trips its *content*
-    // rather than an equal MaybeField instance: MaybeFieldSerializer.deserialize (see
-    // common.kt) decodes a present value into a raw JsonElement rather than a String,
-    // since it's a serializer for the type-erased MaybeField<Any?> - that's why it's
-    // asserted separately via JsonPrimitive.content below instead of full data-class
-    // equality.
+    // A MaybeField round-trips with its real type, so the decoded dto equals the original.
     @Test
     fun `AddressDto survives a JSON round trip`() {
         val original = AddressDto(
@@ -49,10 +42,7 @@ class SdkgenTest {
 
         val decoded = json.decodeFromString<AddressDto>(json.encodeToString(original))
 
-        assertEquals(original.street, decoded.street)
-        assertEquals(original.city, decoded.city)
-        val decodedPostcode = decoded.postcode.value as Maybe.Value<*>
-        assertEquals("12345", (decodedPostcode.v as JsonPrimitive).content)
+        assertEquals(original, decoded)
     }
 
     // postcode: string? in the .emi.yml -> MaybeField<String> defaulting to
@@ -67,16 +57,21 @@ class SdkgenTest {
 
     // TeamDto is entity-derived (see the `team` entity in definitions.emi.yml); its
     // only non-generated field is `title`, plus the uniqueId every entity dto gets.
-    // uniqueId is checked the same content-based way as AddressDto.postcode above.
     @Test
     fun `TeamDto round trips through JSON`() {
         val team = TeamDto(uniqueId = MaybeField(Maybe.Value("team-1")), title = "Rocketeers")
 
         val decoded = json.decodeFromString<TeamDto>(json.encodeToString(team))
 
-        assertEquals("Rocketeers", decoded.title)
-        val decodedUniqueId = decoded.uniqueId.value as Maybe.Value<*>
-        assertEquals("team-1", (decodedUniqueId.v as JsonPrimitive).content)
+        assertEquals(team, decoded)
+    }
+
+    // encodeDefaults = true must not make an absent field write its key without a value.
+    @Test
+    fun `absent fields are left out even with encodeDefaults`() {
+        val encoded = json.encodeToString(AddressDto(street = "Main Street", city = "Springfield"))
+
+        assertEquals("""{"street":"Main Street","city":"Springfield"}""", encoded)
     }
 
     // member.badges is `type: array`, which nests a MemberDtoBadges class - confirms
